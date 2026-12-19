@@ -74,7 +74,7 @@ button{cursor:pointer}
 .ex-h{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
 .last{font-size:13px;color:var(--muted)}
 .sets{display:flex;flex-direction:column;gap:8px}
-.set,.set-h{display:grid;grid-template-columns:26px 1fr 76px 68px;gap:8px;align-items:center}
+.set,.set-h{display:grid;grid-template-columns:26px 1fr 68px 76px;gap:8px;align-items:center}
 .set-h{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);text-align:center}
 .set .n{font:700 18px var(--display);color:var(--muted);text-align:center}
 .set button.prev{background:none;border:1px dashed var(--line);border-radius:10px;min-height:46px;padding:0 4px;font:inherit;font-size:13px}
@@ -194,7 +194,7 @@ const mmss=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 const est=(w,r)=>(w>0&&r>=1&&r<=15)?(r===1?w:w*(1+r/30)):null;
 function bestE1(sets){let b=null;for(const x of sets){if(!x.ok)continue;const v=est(x.w,x.r);if(v!=null&&(b==null||v>b))b=v;}return b;}
 function sessionStats(s){let sets=0,vol=0;for(const e of s.ex)for(const x of e.sets)if(x.ok){sets++;vol+=(x.w||0)*(x.r||0);}return{sets,vol};}
-const setsText=sets=>sets.map(x=>(x.w>0?fmtN(x.w):'PDC')+'×'+x.r).join(' · ');
+const setsText=sets=>sets.map(x=>x.r+'×'+(x.w>0?fmtN(x.w):'PDC')).join(' · ');
 const doneList=()=>[...S.sessions.values()].filter(s=>s.done).sort((a,b)=>b.start-a.start);
 function weekStart(off){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-((d.getDay()+6)%7)+7*(off||0));return d.getTime();}
 function weekSets(off){
@@ -306,9 +306,9 @@ function setRow(s,e,j,last){
   wIn.addEventListener('input',()=>{st.w=num(wIn.value);sync();});
   rIn.addEventListener('input',()=>{const v=num(rIn.value);st.r=v==null?null:Math.round(v);sync();});
   const pv=prev
-    ?h('button',{class:'prev',type:'button','aria-label':'Reprendre la série précédente',onclick:()=>{st.w=prev.w;st.r=prev.r;st.ok=true;touch(s);render();}},(prev.w>0?fmtN(prev.w):'PDC')+' × '+prev.r)
+    ?h('button',{class:'prev',type:'button','aria-label':'Reprendre la série précédente',onclick:()=>{st.w=prev.w;st.r=prev.r;st.ok=true;touch(s);render();}},prev.r+' × '+(prev.w>0?fmtN(prev.w):'PDC'))
     :h('span',{class:'prev',text:'–'});
-  row.append(h('span',{class:'n',text:String(j+1)}),pv,wIn,rIn);
+  row.append(h('span',{class:'n',text:String(j+1)}),pv,rIn,wIn);
   return row;
 }
 function noteBlock(s,e){
@@ -328,7 +328,7 @@ function exCard(s,e,i){
     h('p',{class:'last',text:last?'Dernière fois, '+fmtD(last.date)+' : '+setsText(last.sets):'Première fois : pas encore d’historique.'}),
     last&&last.note&&h('p',{class:'last',text:'Note de la dernière fois : '+last.note}),
     h('div',{class:'sets'},
-      h('div',{class:'set-h'},h('span',{text:'#'}),h('span',{text:'Précédent'}),h('span',{text:'kg'}),h('span',{text:'Reps'})),
+      h('div',{class:'set-h'},h('span',{text:'#'}),h('span',{text:'Précédent'}),h('span',{text:'Reps'}),h('span',{text:'kg'})),
       e.sets.map((x,j)=>setRow(s,e,j,last))),
     noteBlock(s,e),
     h('div',{class:'row'},
@@ -476,7 +476,7 @@ function renderProgress(){
       if(x.w>0&&(bw==null||x.w>bw||(x.w===bw&&x.r>bwr))){bw=x.w;bwr=x.r;}const k=est(x.w,x.r);if(k!=null&&(b1==null||k>b1))b1=k;})));
     const rec=h('div',{class:'card'},h('h2',{text:'Records · '+S.progEx}),
       h('div',{class:'stats'},
-        h('div',{class:'stat'},h('b',{text:bw!=null?fmtN(bw)+'×'+bwr:'–'}),h('span',{text:'charge max'})),
+        h('div',{class:'stat'},h('b',{text:bw!=null?bwr+'×'+fmtN(bw):'–'}),h('span',{text:'charge max'})),
         h('div',{class:'stat'},h('b',{text:b1!=null?fmtN(b1):'–'}),h('span',{text:'1RM estimé (kg)'})),
         h('div',{class:'stat'},h('b',{text:String(all.length)}),h('span',{text:'séances'}))));
     all.slice(0,5).forEach(s=>{const e=s.ex.find(x=>x.n===S.progEx);rec.append(h('div',{class:'hist-ex'},h('b',{text:fmtD(s.start)}),h('div',{class:'small',text:setsText(e.sets.filter(x=>x.ok))})));});
@@ -559,9 +559,9 @@ function download(name,text,type){
 const stamp=()=>new Date().toISOString().slice(0,10);
 function exportJson(){download('muscu-sauvegarde-'+stamp()+'.json',JSON.stringify({app:'muscu',v:1,sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines},null,1),'application/json');toast('Sauvegarde téléchargée.');}
 function exportCsv(){
-  const rows=[['date','seance','exercice','muscle','serie','kg','reps','1rm_estime','note']];
+  const rows=[['date','seance','exercice','muscle','serie','reps','kg','1rm_estime','note']];
   doneList().reverse().forEach(s=>s.ex.forEach(e=>e.sets.filter(x=>x.ok).forEach((x,j)=>{
-    const k=est(x.w,x.r);rows.push([new Date(s.start).toISOString().slice(0,10),s.name||'',e.n,e.m,j+1,x.w==null?'':x.w,x.r,k==null?'':Math.round(k*10)/10,e.note||'']);})));
+    const k=est(x.w,x.r);rows.push([new Date(s.start).toISOString().slice(0,10),s.name||'',e.n,e.m,j+1,x.r,x.w==null?'':x.w,k==null?'':Math.round(k*10)/10,e.note||'']);})));
   const q=v=>{v=String(v);return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;};
   download('muscu-series-'+stamp()+'.csv','\ufeff'+rows.map(r=>r.map(q).join(',')).join('\n'),'text/csv');toast('Tableur téléchargé.');
 }
