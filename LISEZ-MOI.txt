@@ -33,3 +33,9 @@ MISE À JOUR DE L'APP (simple)
   Rien d'autre à faire (pas de numéro de version à changer).
   Tes données ne sont pas touchées, à condition que l'adresse du site reste la même
   (si tu changes le nom du dépôt ou l'hébergeur, fais d'abord une sauvegarde .json).
+
+--- Nouveautés ---
+- Historique : bouton "Modifier" sur une séance (reps, kg, date, nom, exercices) et "+ Séance passée".
+- Rappel de sauvegarde sur la page Séance (bouton "Plus tard" = 3 jours de pause).
+- Saisie : la touche Entrée/Suivant passe au champ suivant ; l'écran reste allumé pendant une séance.
+- Routines > "Gérer mes exercices" : renommer, changer le muscle, fusionner les doublons, supprimer.

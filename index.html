@@ -182,8 +182,10 @@ const LIB=[
 ];
 const NAMES=['Haut du corps','Bas du corps','Push','Pull','Jambes','Full body'];
 
-const LS='muscu:v1';
-const S={tab:'train',sessions:new Map(),syncEx:{},progSess:{},progView:'curves',photos:[],cmp:null,weights:[],wForm:{},wRange:'all',wAll:false,custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'max',pick:null,sync:'local',openHist:new Set()};
+const LS='muscu:v1',MLS='muscu:meta';let META={};
+function loadMeta(){try{META=JSON.parse(localStorage.getItem(MLS)||'{}')||{};}catch(e){META={};}}
+function saveMeta(){try{localStorage.setItem(MLS,JSON.stringify(META));}catch(e){}}
+const S={tab:'train',sessions:new Map(),syncEx:{},progSess:{},progView:'curves',photos:[],cmp:null,weights:[],wForm:{},wRange:'all',wAll:false,custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'max',pick:null,sync:'local',openHist:new Set(),editId:null,pastForm:null,exMgr:null,hiddenLib:[]};
 
 /* ---------- Utilitaires ---------- */
 const $=(s,r)=>(r||document).querySelector(s);
@@ -222,9 +224,10 @@ function weekSets(off){
 /* Une séance est du même "type" si elle porte le même nom (Push, Upper…). Par défaut, les perfs d'un exercice
    ne sont reprises que dans les séances du même type ; avec "synchroniser", dans toutes les séances. */
 function sameType(a,b){return norm((a||'').trim())===norm((b||'').trim());}
-function lastOf(n,excl,sname,forceAll){
+function lastOf(n,excl,sname,forceAll,before){
   let best=null;const all=forceAll||!!S.syncEx[n];
   for(const s of S.sessions.values()){if(!s.done||s.id===excl)continue;
+    if(before!=null&&s.start>=before)continue;
     if(!all&&!sameType(s.name,sname))continue;
     const e=s.ex.find(x=>x.n===n);if(!e)continue;
     const sets=e.sets.filter(x=>x.ok);if(!sets.length)continue;
@@ -245,11 +248,12 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTi
 /* ---------- Stockage local (tout reste sur le téléphone) ---------- */
 function loadLocal(){
   try{const j=JSON.parse(localStorage.getItem(LS)||'null');
-    if(j){(j.sessions||[]).forEach(s=>S.sessions.set(s.id,s));S.custom=j.custom||[];S.routines=j.routines||[];S.syncEx=j.syncEx||{};S.weights=j.weights||[];}}catch(e){}
+    if(j){(j.sessions||[]).forEach(s=>S.sessions.set(s.id,s));S.custom=j.custom||[];S.routines=j.routines||[];S.syncEx=j.syncEx||{};S.weights=j.weights||[];S.hiddenLib=j.hiddenLib||[];}}catch(e){}
+  loadMeta();
   S.sessions.forEach(x=>{if(!x.done)x.ex.forEach(e=>e.sets.forEach(t=>{t.ok=t.r!=null&&t.r>0;}));});
 }
 function saveLocal(){
-  try{localStorage.setItem(LS,JSON.stringify({sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights}));}
+  try{localStorage.setItem(LS,JSON.stringify({sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights,hiddenLib:S.hiddenLib}));}
   catch(e){toast('Enregistrement impossible : stockage plein ou bloqué.');}
 }
 function touch(s){s.updated=Date.now();S.sessions.set(s.id,s);saveLocal();}
@@ -259,19 +263,22 @@ function pickActive(){S.active=[...S.sessions.values()].filter(s=>!s.done).sort(
 const noteOpen=new Set();
 
 /* ---------- Séance ---------- */
-function startSession(name,copyFrom){
-  const s={id:newId(),start:Date.now(),name:name||'',done:false,notes:'',ex:[]};
+function makeSession(name,copyFrom,start,done){
+  const s={id:newId(),start:start||Date.now(),name:name||'',done:!!done,notes:'',ex:[]};
+  if(done)s.end=s.start;
   if(copyFrom){s.name=s.name||copyFrom.name||'';
     copyFrom.ex.forEach(e=>{const x={n:e.n,m:e.m,sets:e.sets.map(()=>({w:null,r:null,ok:false}))};if(e.tplNote)x.note=e.tplNote;s.ex.push(x);});}
-  touch(s);S.active=s;render();
+  touch(s);return s;
 }
+function startSession(name,copyFrom){const s=makeSession(name,copyFrom);S.active=s;render();}
 function startRoutine(r){
   if(S.active){toast('Termine ou abandonne la séance en cours d’abord.');return;}
   S.tab='train';startSession(r.name,{name:r.name,ex:r.ex.map(e=>({n:e.n,m:e.m,tplNote:e.note||'',sets:Array.from({length:e.sets||3},()=>0)}))});
 }
-function addExercise(n,m){
-  const s=S.active;if(!s)return;
-  const last=lastOf(n,s.id,s.name),c=last?last.sets.length:3,sets=[];
+function addExercise(n,m){addExerciseTo(S.active,n,m);}
+function addExerciseTo(s,n,m){
+  if(!s)return;
+  const last=lastOf(n,s.id,s.name,false,s.done?s.start:null),c=last?last.sets.length:3,sets=[];
   for(let i=0;i<c;i++)sets.push({w:null,r:null,ok:false});
   s.ex.push({n,m,sets});touch(s);
 }
@@ -317,6 +324,7 @@ function setRow(s,e,j,last){
   const st=e.sets[j],prev=last&&last.sets[j];
   const wIn=h('input',{class:'num',type:'text',inputmode:'decimal',autocomplete:'off',placeholder:prev?fmtN(prev.w):'kg','aria-label':'Poids série '+(j+1),value:st.w==null?'':String(st.w).replace('.',',')});
   const rIn=h('input',{class:'num',type:'text',inputmode:'numeric',autocomplete:'off',placeholder:prev?String(prev.r):'reps','aria-label':'Répétitions série '+(j+1),value:st.r==null?'':String(st.r)});
+  wIn.setAttribute('enterkeyhint','next');rIn.setAttribute('enterkeyhint','next');
   const row=h('div',{class:'set'+(st.ok?' ok':'')});
   /* une série compte dès que ses répétitions sont renseignées */
   const sync=()=>{st.ok=st.r!=null&&st.r>0;row.classList.toggle('ok',st.ok);touch(s);};
@@ -341,8 +349,9 @@ function syncToggle(n,after){
   return h('label',{class:'sync'},cb,h('span',{text:'Synchroniser les perfs avec les autres séances'}));
 }
 function exCard(s,e,i){
-  const last=lastOf(e.n,s.id,s.name);
-  const other=!last&&!S.syncEx[e.n]?lastOf(e.n,s.id,s.name,true):null;
+  const bf=s.done?s.start:null;
+  const last=lastOf(e.n,s.id,s.name,false,bf);
+  const other=!last&&!S.syncEx[e.n]?lastOf(e.n,s.id,s.name,true,bf):null;
   const del=h('button',{class:'icon-btn','aria-label':'Retirer '+e.n,type:'button'});
   twoStep(del,'✕','Retirer ?',()=>{s.ex.splice(i,1);touch(s);render();});
   return h('section',{class:'card'},
@@ -358,9 +367,23 @@ function exCard(s,e,i){
       h('button',{class:'btn',type:'button',style:'flex:1',onclick:()=>{const p=e.sets[e.sets.length-1];e.sets.push({w:p?p.w:null,r:null,ok:false});touch(s);render();}},'+ Série'),
       e.sets.length>1&&h('button',{class:'btn ghost',type:'button',onclick:()=>{e.sets.pop();touch(s);render();}},'− Série')));
 }
+function backupBanner(){
+  const done=doneList();if(!done.length)return null;
+  const now=Date.now(),DAY=864e5;
+  if(META.snoozeUntil&&META.snoozeUntil>now)return null;
+  const first=done[done.length-1].start;let lastMod=0;S.sessions.forEach(x=>{lastMod=Math.max(lastMod,x.updated||x.start);});
+  let msg=null;
+  if(!META.lastBackup){if(done.length>=3||now-first>7*DAY)msg='Tu n’as encore jamais sauvegardé tes données. Un fichier de secours, c’est 5 secondes.';}
+  else if(now-META.lastBackup>14*DAY&&lastMod>META.lastBackup)msg='Ta dernière sauvegarde date du '+fmtD(META.lastBackup,{day:'numeric',month:'long'})+' et tu as enregistré des séances depuis.';
+  if(!msg)return null;
+  return h('div',{class:'card'},h('h3',{text:'Pense à sauvegarder'}),h('p',{class:'small',text:msg}),
+    h('div',{class:'row'},
+      h('button',{class:'btn primary',type:'button',onclick:()=>{exportJson();render();}},'Sauvegarder maintenant'),
+      h('button',{class:'btn ghost',type:'button',onclick:()=>{META.snoozeUntil=now+3*DAY;saveMeta();render();}},'Plus tard')));
+}
 function renderTrain(){
   const root=$('#view');root.replaceChildren();const s=S.active;
-  if(!s){root.append(startCard());return;}
+  if(!s){const bb=backupBanner();if(bb)root.append(bb);root.append(startCard());return;}
   root.append(sessionHead(s));
   s.ex.forEach((e,i)=>root.append(exCard(s,e,i)));
   root.append(h('button',{class:'btn wide',type:'button',onclick:openPick,style:'border-style:dashed'},'+ Ajouter un exercice'));
@@ -375,7 +398,7 @@ function renderTrain(){
 
 /* ---------- Choix d'un exercice ---------- */
 function allExercises(){
-  const m=new Map();LIB.forEach(x=>m.set(x[0],{n:x[0],m:x[1]}));S.custom.forEach(x=>m.set(x.n,x));
+  const m=new Map();LIB.forEach(x=>{if(S.hiddenLib.indexOf(x[0])<0)m.set(x[0],{n:x[0],m:x[1]});});S.custom.forEach(x=>m.set(x.n,x));
   const use=new Map();S.sessions.forEach(s=>s.ex.forEach(e=>{use.set(e.n,(use.get(e.n)||0)+1);if(!m.has(e.n))m.set(e.n,{n:e.n,m:e.m});}));
   return[...m.values()].map(x=>Object.assign({u:use.get(x.n)||0},x)).sort((a,b)=>b.u-a.u||a.n.localeCompare(b.n,'fr'));
 }
@@ -408,9 +431,48 @@ function buildSheet(){
 }
 
 /* ---------- Historique ---------- */
+function pastCard(){
+  const f=S.pastForm;
+  if(!f)return h('button',{class:'btn wide',type:'button',onclick:()=>{S.pastForm={date:dayStr(Date.now()),rid:''};renderHistory();}},'+ Séance passée');
+  const dt=h('input',{class:'field',type:'date',value:f.date,'aria-label':'Date',onchange:e=>{f.date=e.target.value;}});
+  const sel=h('select',{class:'field','aria-label':'Routine',onchange:e=>{f.rid=e.target.value;}},
+    h('option',{value:''},'Sans routine'),S.routines.map(r=>h('option',{value:r.id,selected:r.id===f.rid},r.name)));
+  return h('div',{class:'card'},h('h3',{text:'Ajouter une séance passée'}),dt,sel,
+    h('div',{class:'row'},
+      h('button',{class:'btn primary',type:'button',style:'flex:1',onclick:()=>{
+        const p=(f.date||'').split('-').map(Number);if(p.length<3||!p[0]){toast('Choisis une date.');return;}
+        const r=S.routines.find(x=>x.id===f.rid),st=new Date(p[0],p[1]-1,p[2],12,0,0).getTime();
+        const ns=makeSession(r?r.name:'',r?{name:r.name,ex:r.ex.map(e=>({n:e.n,m:e.m,tplNote:e.note||'',sets:Array.from({length:e.sets||3},()=>0)}))}:null,st,true);
+        S.pastForm=null;S.editId=ns.id;window.scrollTo(0,0);renderHistory();}},'Créer et remplir'),
+      h('button',{class:'btn ghost',type:'button',onclick:()=>{S.pastForm=null;renderHistory();}},'Annuler')));
+}
+function closeEditor(s){
+  s.ex.forEach(e=>{e.sets=e.sets.filter(x=>x.ok);});s.ex=s.ex.filter(e=>e.sets.length);
+  S.editId=null;
+  if(!s.ex.length){removeSession(s.id);toast('Séance vide supprimée.');}
+  else{touch(s);S.openHist.add(s.id);toast('Séance modifiée');}
+  renderHistory();
+}
+function renderEditor(root,s){
+  const name=h('input',{class:'field',style:'flex:1;font-weight:600',type:'text',value:s.name,placeholder:'Nom de la séance',maxlength:'40','aria-label':'Nom de la séance',oninput:e=>{s.name=e.target.value;touch(s);}});
+  const dt=h('input',{class:'field',type:'date',value:dayStr(s.start),'aria-label':'Date de la séance',onchange:e=>{
+    const v=e.target.value;if(!v)return;const p=v.split('-').map(Number),o=new Date(s.start),n=new Date(p[0],p[1]-1,p[2],o.getHours(),o.getMinutes(),o.getSeconds()).getTime();
+    const d=n-s.start;s.start=n;if(s.end)s.end+=d;touch(s);}});
+  root.append(h('div',{class:'card'},h('h2',{text:'Modifier la séance'}),name,dt));
+  s.ex.forEach((e,i)=>root.append(exCard(s,e,i)));
+  root.append(h('button',{class:'btn wide',type:'button',style:'border-style:dashed',onclick:()=>openPick((n,m)=>addExerciseTo(s,n,m))},'+ Ajouter un exercice'));
+  root.append(h('textarea',{class:'field',rows:'2',style:'padding:10px 12px',placeholder:'Note générale de la séance (facultatif)','aria-label':'Notes de séance',oninput:e=>{s.notes=e.target.value;touch(s);}},s.notes||''));
+  root.append(h('button',{class:'btn primary wide',type:'button',onclick:()=>closeEditor(s)},'Terminé'));
+  const del=h('button',{class:'btn wide ghost',type:'button'});
+  twoStep(del,'Supprimer la séance','Supprimer définitivement ?',()=>{removeSession(s.id);S.editId=null;renderHistory();});
+  root.append(del);
+}
 function renderHistory(){
-  const root=$('#view');root.replaceChildren();const list=doneList();
-  if(!list.length){root.append(h('div',{class:'card'},h('h2',{text:'Aucune séance'}),h('p',{class:'muted',text:'Tes séances terminées apparaîtront ici, avec le détail de chaque série.'})));return;}
+  const root=$('#view');root.replaceChildren();
+  if(S.editId){const es=S.sessions.get(S.editId);if(es){renderEditor(root,es);return;}S.editId=null;}
+  const list=doneList();
+  root.append(pastCard());
+  if(!list.length){root.append(h('div',{class:'card'},h('h2',{text:'Aucune séance'}),h('p',{class:'muted',text:'Tes séances terminées apparaîtront ici, avec le détail de chaque série. Tu peux aussi ajouter une séance passée.'})));return;}
   list.forEach(s=>{
     const open=S.openHist.has(s.id);
     const meta=s.ex.length+' exo'+(s.ex.length>1?'s':'');
@@ -424,6 +486,7 @@ function renderHistory(){
       const del=h('button',{class:'btn ghost',type:'button'});twoStep(del,'Supprimer','Supprimer définitivement ?',()=>{removeSession(s.id);S.openHist.delete(s.id);renderHistory();});
       card.append(h('div',{class:'row'},
         h('button',{class:'btn',type:'button',onclick:()=>{S.routines.push({id:'r-'+Date.now().toString(36),name:s.name||('Séance du '+fmtD(s.start)),ex:s.ex.map(e=>({n:e.n,m:e.m,sets:e.sets.length,note:e.note||''}))});saveLocal();toast('Routine enregistrée (onglet Routines).');}},'Enregistrer comme routine'),
+        h('button',{class:'btn',type:'button',onclick:()=>{S.editId=s.id;window.scrollTo(0,0);renderHistory();}},'Modifier'),
         !S.active&&h('button',{class:'btn',type:'button',onclick:()=>{S.tab='train';startSession('',s);window.scrollTo(0,0);}},'Refaire cette séance'),del));
     }
     root.append(card);
@@ -700,6 +763,7 @@ function rtNote(ed,e){
 }
 function renderRoutines(){
   const root=$('#view');root.replaceChildren();const ed=S.routineEdit;
+  if(S.exMgr&&!ed){renderExMgr(root);return;}
   if(ed){
     const name=h('input',{class:'field',type:'text',value:ed.name,placeholder:'Nom de la routine (ex. Jambes A)',maxlength:'40','aria-label':'Nom de la routine',oninput:e=>{ed.name=e.target.value;}});
     const card=h('div',{class:'card'},h('h2',{text:ed.isNew?'Nouvelle routine':'Modifier la routine'}),name);
@@ -738,6 +802,80 @@ function renderRoutines(){
         h('button',{class:'btn primary',type:'button',onclick:()=>startRoutine(r)},'Lancer'),
         h('button',{class:'btn',type:'button',onclick:()=>{S.routineEdit=JSON.parse(JSON.stringify(r));renderRoutines();}},'Modifier'),del)));
   });
+  root.append(h('button',{class:'btn wide ghost',type:'button',onclick:()=>{S.exMgr={q:'',open:null};renderRoutines();}},'Gérer mes exercices'));
+}
+
+/* ---------- Gestion des exercices ---------- */
+const exKey=n=>norm(n).replace(/[^a-z0-9]/g,'').replace(/s$/,'');
+function exUsage(n){let a=0,b=0;S.sessions.forEach(x=>{if(x.ex.some(e=>e.n===n))a++;});S.routines.forEach(r=>{if(r.ex.some(e=>e.n===n))b++;});return{s:a,r:b};}
+function mergeDupList(list,isSet){
+  const out=[];
+  list.forEach(e=>{const t=out.find(x=>x.n===e.n);
+    if(!t){out.push(e);return;}
+    if(isSet)t.sets=(t.sets||[]).concat(e.sets||[]);else t.sets=(t.sets||0)+(e.sets||0);
+    if(e.note)t.note=t.note?t.note+'\n'+e.note:e.note;});
+  return out;
+}
+function applyRename(old,nn,mus){
+  S.sessions.forEach(x=>{let ch=false;x.ex.forEach(e=>{if(e.n===old){e.n=nn;e.m=mus;ch=true;}else if(e.n===nn&&e.m!==mus){e.m=mus;ch=true;}});
+    if(ch){x.ex=mergeDupList(x.ex,true);x.updated=Date.now();}});
+  S.routines.forEach(r=>{r.ex.forEach(e=>{if(e.n===old){e.n=nn;e.m=mus;}else if(e.n===nn)e.m=mus;});r.ex=mergeDupList(r.ex,false);});
+  S.custom=S.custom.filter(c=>c.n!==old&&c.n!==nn);S.custom.push({n:nn,m:mus});
+  if(old!==nn&&LIB.some(l=>l[0]===old)&&S.hiddenLib.indexOf(old)<0)S.hiddenLib.push(old);
+  if(old!==nn){if(S.syncEx[old]){if(S.syncEx[nn]===undefined)S.syncEx[nn]=true;delete S.syncEx[old];}
+    if(S.progEx===old)S.progEx=nn;
+    if(S.progSess&&S.progSess[old]!==undefined){if(S.progSess[nn]===undefined)S.progSess[nn]=S.progSess[old];delete S.progSess[old];}}
+  saveLocal();
+}
+function renderExMgr(root){
+  const st=S.exMgr;
+  root.append(h('div',{class:'row spread'},h('h2',{style:'font:700 24px var(--display);text-transform:uppercase',text:'Mes exercices'}),
+    h('button',{class:'btn',type:'button',onclick:()=>{S.exMgr=null;renderRoutines();}},'Retour')));
+  const search=h('input',{class:'field',type:'search',placeholder:'Rechercher un exercice','aria-label':'Rechercher',autocomplete:'off',value:st.q});
+  const list=h('div',{style:'display:flex;flex-direction:column;gap:8px'});
+  function fill(){
+    list.replaceChildren();const all=allExercises(),q=norm(st.q.trim());
+    const keys=new Map();all.forEach(x=>keys.set(exKey(x.n),(keys.get(exKey(x.n))||0)+1));
+    const items=all.filter(x=>!q||norm(x.n).indexOf(q)>-1);
+    if(!items.length)list.append(h('p',{class:'muted',text:'Aucun exercice.'}));
+    items.forEach(x=>{
+      const u=exUsage(x.n),dup=keys.get(exKey(x.n))>1,open=st.open===x.n;
+      const card=h('section',{class:'card'},
+        h('button',{class:'hist-top',type:'button','aria-expanded':String(open),onclick:()=>{st.open=open?null:x.n;fill();}},
+          h('div',{},h('div',{class:'d',text:x.n}),
+            h('div',{class:'small muted',text:x.m+' · '+u.s+' séance'+(u.s>1?'s':'')+' · '+u.r+' routine'+(u.r>1?'s':'')}),
+            dup&&h('span',{class:'tag',text:'Doublon ?'})),
+          h('span',{class:'muted',text:open?'▲':'▼'})));
+      if(open){
+        const nm=h('input',{class:'field',type:'text',value:x.n,maxlength:'60','aria-label':'Nom'});
+        const mu=h('select',{class:'field','aria-label':'Muscle'},MUSCLES.map(m=>h('option',{value:m,selected:m===x.m},m)));
+        card.append(nm,mu,h('button',{class:'btn primary wide',type:'button',onclick:()=>{
+          const nn=nm.value.trim();if(!nn){toast('Le nom ne peut pas être vide.');return;}
+          if(all.some(y=>y.n!==x.n&&norm(y.n)===norm(nn))){toast('Ce nom existe déjà : utilise Fusionner.');return;}
+          if(nn===x.n&&mu.value===x.m){toast('Rien à changer.');return;}
+          applyRename(x.n,nn,mu.value);st.open=nn;toast('Exercice modifié.');renderRoutines();}},'Enregistrer'));
+        const others=all.filter(y=>y.n!==x.n);
+        if(others.length){
+          const tg=h('select',{class:'field','aria-label':'Fusionner dans'},others.map(y=>h('option',{value:y.n},y.n)));
+          const mg=h('button',{class:'btn wide',type:'button'});
+          twoStep(mg,'Fusionner dans l’exercice choisi','Fusionner ? (historique déplacé)',()=>{
+            const t=others.find(y=>y.n===tg.value);if(!t)return;
+            applyRename(x.n,t.n,t.m);st.open=null;toast('Fusionné dans « '+t.n+' ».');renderRoutines();});
+          card.append(h('p',{class:'hint',text:'Fusionner : tout l’historique et les routines de « '+x.n+' » passent sur l’autre exercice.'}),tg,mg);
+        }
+        if(u.s+u.r===0){
+          const dl=h('button',{class:'btn wide ghost',type:'button'});
+          twoStep(dl,'Supprimer cet exercice','Supprimer ?',()=>{
+            S.custom=S.custom.filter(c=>c.n!==x.n);if(LIB.some(l=>l[0]===x.n)&&S.hiddenLib.indexOf(x.n)<0)S.hiddenLib.push(x.n);
+            delete S.syncEx[x.n];saveLocal();st.open=null;toast('Exercice supprimé.');renderRoutines();});
+          card.append(dl);
+        }else card.append(h('p',{class:'hint',text:'Utilisé dans l’historique ou une routine : tu ne peux pas le supprimer, mais tu peux le fusionner.'}));
+      }
+      list.append(card);
+    });
+  }
+  search.addEventListener('input',()=>{st.q=search.value;fill();});
+  root.append(search,list);fill();
 }
 
 /* ---------- Sauvegarde, export, import, installation ---------- */
@@ -748,7 +886,7 @@ function download(name,text,type){
   const a=h('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
 }
 const stamp=()=>new Date().toISOString().slice(0,10);
-function exportJson(){download('muscu-sauvegarde-'+stamp()+'.json',JSON.stringify({app:'muscu',v:1,sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights},null,1),'application/json');toast('Sauvegarde téléchargée.');}
+function exportJson(){download('muscu-sauvegarde-'+stamp()+'.json',JSON.stringify({app:'muscu',v:1,sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights,hiddenLib:S.hiddenLib},null,1),'application/json');META.lastBackup=Date.now();saveMeta();toast('Sauvegarde téléchargée.');}
 function exportCsv(){
   const rows=[['date','seance','exercice','muscle','serie','reps','kg','1rm_estime','note']];
   doneList().reverse().forEach(s=>s.ex.forEach(e=>e.sets.filter(x=>x.ok).forEach((x,j)=>{
@@ -766,6 +904,7 @@ function importJson(file){
       (j.custom||[]).forEach(c=>{if(c&&c.n&&!S.custom.some(y=>y.n===c.n))S.custom.push(c);});
       Object.keys(j.syncEx||{}).forEach(k=>{if(j.syncEx[k])S.syncEx[k]=true;});
       (j.weights||[]).forEach(x=>{if(x&&x.date&&x.kg>0&&!S.weights.some(y=>y.date===x.date))S.weights.push(x);});S.weights.sort((a,b)=>a.date<b.date?-1:1);
+      (j.hiddenLib||[]).forEach(n=>{if(S.hiddenLib.indexOf(n)<0)S.hiddenLib.push(n);});
       (j.routines||[]).forEach(r=>{if(r&&r.id&&!S.routines.some(y=>y.id===r.id))S.routines.push(r);});
       pickActive();saveLocal();toast(n+' séance(s) importée(s).');render();
     }catch(e){toast('Fichier illisible : choisis une sauvegarde .json créée par cette app.');}
@@ -775,6 +914,7 @@ function importJson(file){
 function dataCard(){
   const inp=h('input',{type:'file',accept:'.json,application/json',hidden:true,onchange:e=>{const f=e.target.files[0];if(f)importJson(f);e.target.value='';}});
   return h('div',{class:'card'},h('h2',{text:'Mes données'}),
+    h('p',{class:'small',text:META.lastBackup?'Dernière sauvegarde : '+fmtD(META.lastBackup,{day:'numeric',month:'long',year:'numeric'}):'Dernière sauvegarde : jamais'}),
     h('p',{class:'small muted',text:'Tout est enregistré sur ce téléphone, sans compte ni réseau. Fais une sauvegarde de temps en temps : si tu effaces les données de Chrome ou désinstalles l’app, elles disparaissent. Les photos ne sont pas dans la sauvegarde : tes originaux restent dans ta galerie.'}),
     deferredInstall&&h('button',{class:'btn primary wide',type:'button',onclick:()=>{deferredInstall.prompt();deferredInstall=null;}},'Installer l’application'),
     h('button',{class:'btn wide',type:'button',onclick:exportJson},'Sauvegarder (fichier .json)'),
@@ -783,9 +923,30 @@ function dataCard(){
 }
 
 /* ---------- Démarrage ---------- */
+let wakeSent=null;
+function syncWake(){
+  try{
+    if(!('wakeLock' in navigator))return;
+    if(S.active&&document.visibilityState==='visible'){
+      if(!wakeSent)navigator.wakeLock.request('screen').then(l=>{wakeSent=l;l.addEventListener('release',()=>{if(wakeSent===l)wakeSent=null;});}).catch(()=>{});
+    }else if(wakeSent){const l=wakeSent;wakeSent=null;l.release().catch(()=>{});}
+  }catch(e){}
+}
+document.addEventListener('visibilitychange',syncWake);
+document.addEventListener('keydown',e=>{
+  const t=e.target;if(e.key!=='Enter'||!t||!t.classList||!t.classList.contains('num'))return;
+  e.preventDefault();const l=[...document.querySelectorAll('#view input.num')],i=l.indexOf(t);
+  if(i>-1&&l[i+1])l[i+1].focus();else t.blur();
+});
+document.addEventListener('focusin',e=>{
+  const t=e.target;if(!t||!t.classList||!t.classList.contains('num'))return;
+  try{t.select();}catch(x){}
+  setTimeout(()=>{try{t.scrollIntoView({block:'center',behavior:'smooth'});}catch(x){}},250);
+});
 function render(){
   document.querySelectorAll('.nav button').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false');});
   ({train:renderTrain,routines:renderRoutines,history:renderHistory,progress:renderProgress})[S.tab]();
+  syncWake();
 }
 function boot(d){
   d=d||{};if(d.tab)S.tab=d.tab;if(d.progEx)S.progEx=d.progEx;if(d.metric)S.metric=d.metric;
