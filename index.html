@@ -279,25 +279,19 @@ function finishSession(){
 }
 
 function startCard(){
-  const name=h('input',{class:'field',type:'text',placeholder:'Nom de la séance (facultatif)','aria-label':'Nom de la séance',maxlength:'40'});
-  const chips=h('div',{class:'chips'},NAMES.map(n=>h('button',{type:'button',class:'chip',onclick:()=>{name.value=n;}},n)));
   const w=weekSets(0);
-  /* dernière séance de chaque nom (Push, Upper…) : on la relance en un tap, sans créer de routine */
-  const seen=new Set(),recent=[];
-  doneList().forEach(x=>{const k=norm((x.name||'').trim());
-    if(seen.has(k)||S.routines.some(r=>norm(r.name.trim())===k&&k))return;seen.add(k);if(recent.length<6)recent.push(x);});
+  const body=S.routines.length
+    ?[h('p',{class:'hint',text:'Choisis ta routine'}),
+      S.routines.map(r=>h('button',{class:'pick',type:'button',onclick:()=>startRoutine(r)},h('b',{text:r.name}),h('small',{text:r.ex.length+' exo'+(r.ex.length>1?'s':'')}))),
+      h('button',{class:'btn wide ghost',type:'button',onclick:()=>{S.tab='routines';render();}},'Gérer mes routines')]
+    :[h('p',{text:'Tu n’as pas encore de routine. Crée-en une pour lancer ta séance en un tap.'}),
+      h('button',{class:'btn primary wide',type:'button',onclick:()=>{S.tab='routines';S.routineEdit={id:'r-'+Date.now().toString(36),name:'',ex:[],isNew:true};render();}},'Créer ma première routine')];
   return h('div',{class:'card'},
     h('h2',{text:'Prêt à t’entraîner ?'}),
     h('div',{class:'stats',style:'grid-template-columns:repeat(2,1fr)'},
       h('div',{class:'stat'},h('b',{text:String(w.sess.filter(s=>s.done).length)}),h('span',{text:'séances cette semaine'})),
       h('div',{class:'stat'},h('b',{text:String(doneList().length)}),h('span',{text:'séances au total'}))),
-    S.routines.length>0&&h('div',{},h('p',{class:'hint',text:'Lancer une routine'}),h('div',{class:'chips'},S.routines.map(r=>h('button',{type:'button',class:'chip on',onclick:()=>startRoutine(r)},r.name)))),
-    recent.length>0&&h('div',{},h('p',{class:'hint',text:'Refaire une de tes dernières séances'}),
-      h('div',{class:'chips'},recent.map(x=>h('button',{type:'button',class:'chip on',onclick:()=>startSession('',x)},(x.name||'').trim()||fmtD(x.start))))),
-    h('p',{class:'hint',text:'Ou démarre une séance vide :'}),
-    name,chips,
-    h('button',{class:'btn primary wide',type:'button',onclick:()=>startSession(name.value.trim())},'Démarrer la séance')
-  );
+    body.flat());
 }
 function sessionHead(s){
   return h('div',{class:'card'},
