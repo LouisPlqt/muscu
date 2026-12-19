@@ -1,0 +1,30 @@
+MUSCU - application de suivi de musculation (PWA hors ligne)
+
+CONTENU
+  index.html, manifest.webmanifest, sw.js, icon-*.png, fonts/
+  Tout doit rester dans le même dossier, à la racine du site.
+
+MISE EN LIGNE - GITHUB PAGES (gratuit, ~5 min)
+  1. Crée un compte sur github.com si besoin, puis "New repository" (nom : muscu, Public).
+  2. Sur la page du dépôt : "uploading an existing file" et glisse TOUT le contenu
+     du dossier décompressé (index.html, sw.js, manifest, icônes ET le dossier fonts).
+     Clique "Commit changes".
+  3. Settings > Pages > Source : "Deploy from a branch", branche main, dossier / (root). Save.
+  4. Après 1 à 2 minutes, ton app est sur https://TON-PSEUDO.github.io/muscu/
+
+MISE EN LIGNE - NETLIFY DROP (sans Git)
+  Va sur app.netlify.com/drop et glisse le dossier décompressé. Tu obtiens une adresse https.
+
+INSTALLATION SUR LE SAMSUNG
+  1. Ouvre l'adresse dans Chrome, attends que la page soit chargée (le mode hors ligne se prépare).
+  2. Menu ⋮ > "Installer l'application" (ou "Ajouter à l'écran d'accueil").
+  3. Lance-la depuis l'icône. Teste une fois en mode avion pour vérifier.
+
+DONNÉES
+  Elles restent sur ton téléphone (stockage de Chrome). Elles disparaissent si tu effaces les
+  données du navigateur ou désinstalles l'app : fais une sauvegarde .json de temps en temps
+  (onglet Progrès > Mes données). Tu peux la restaurer sur un autre téléphone.
+
+MISE À JOUR DE L'APP
+  Remplace les fichiers sur GitHub et change VERSION dans sw.js (ex. muscu-v2).
+  Tes données ne sont pas touchées.
