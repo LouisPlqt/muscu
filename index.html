@@ -400,7 +400,7 @@ function renderHistory(){
   if(!list.length){root.append(h('div',{class:'card'},h('h2',{text:'Aucune séance'}),h('p',{class:'muted',text:'Tes séances terminées apparaîtront ici, avec le détail de chaque série.'})));return;}
   list.forEach(s=>{
     const st=sessionStats(s),open=S.openHist.has(s.id);
-    const meta=[s.ex.length+' exo'+(s.ex.length>1?'s':''),st.sets+' séries',fmtK(st.vol)+' kg'].join(' · ');
+    const meta=[s.ex.length+' exo'+(s.ex.length>1?'s':''),fmtK(st.vol)+' kg'].join(' · ');
     const card=h('section',{class:'card'},
       h('button',{class:'hist-top',type:'button','aria-expanded':String(open),onclick:()=>{open?S.openHist.delete(s.id):S.openHist.add(s.id);renderHistory();}},
         h('div',{},h('div',{class:'d',text:fmtD(s.start)+(s.name?' · '+s.name:'')}),h('div',{class:'small muted',text:meta})),
@@ -448,35 +448,48 @@ function chart(pts,onPick){
   if(pts.length>1){const b=sv('text',{class:'axis',x:W-R,y:H-6,'text-anchor':'end'});b.textContent=fmtD(pts[pts.length-1].t,{day:'numeric',month:'short'});svg.append(b);}
   return svg;
 }
+/* meilleur 1RM estimé (formule d'Epley) d'un exercice : une valeur, pas une courbe */
+function bestEstimate(n,scope){
+  let best=null;
+  doneList().filter(scope).forEach(s=>{const e=s.ex.find(x=>x.n===n);if(!e)return;
+    e.sets.forEach(x=>{if(!x.ok)return;const v=est(x.w,x.r);if(v!=null&&(best==null||v>best.v))best={v,w:x.w,r:x.r,t:s.start};});});
+  return best;
+}
 function exoChart(n,days){
   const tname=x=>(x.name||'').trim()||'Sans nom';
   const types=[...new Set(doneList().filter(x=>x.ex.some(e=>e.n===n&&e.sets.some(t=>t.ok))).map(tname))];
   let sel=S.progSess[n]||'all';if(sel!=='all'&&types.indexOf(sel)<0)sel='all';
   const scope=x=>sel==='all'||tname(x)===sel;
-  const r=exerciseSeries(n,S.metric,scope),pts=r.pts.filter(p=>!days||p.t>=Date.now()-days*864e5);
-  const unit=S.metric==='e1rm'||r.weighted?'kg':'reps';
-  const card=h('section',{class:'card'},h('h3',{text:n}),
-    h('div',{class:'hint',text:(S.metric==='e1rm'?'1RM estimé':(r.weighted?'Charge max':'Répétitions max (poids du corps)'))+' · en '+unit}));
+  const r=exerciseSeries(n,'max',scope),pts=r.pts.filter(p=>!days||p.t>=Date.now()-days*864e5);
+  const unit=r.weighted?'kg':'reps';
+  const card=h('section',{class:'card'},
+    h('div',{class:'hint',text:(r.weighted?'Charge max soulevée à chaque séance':'Répétitions max à chaque séance (poids du corps)')+' · en '+unit}));
   if(types.length>1)card.append(h('div',{class:'chips'},['all'].concat(types).map(t=>h('button',{type:'button',class:'chip'+(sel===t?' on':''),onclick:()=>{S.progSess[n]=t;renderProgress();}},t==='all'?'Toutes les séances':t))));
-  if(!pts.length){card.append(h('p',{class:'muted small',text:S.metric==='e1rm'&&!r.weighted&&r.pts.length===0?'Pas de 1RM pour un exercice au poids du corps.':'Pas de données sur cette période.'}));return card;}
-  const cap=h('div',{class:'cap muted'});
-  const show=i=>{const p=pts[i];cap.className='cap';cap.textContent=fmtD(p.t)+' : '+fmtN(p.v)+' '+unit+'  ('+setsText(p.sets)+')';};
-  card.append(chart(pts,show),cap);show(pts.length-1);
-  if(pts.length<2)card.append(h('p',{class:'small muted',text:'Une seule séance pour l’instant : la courbe apparaît dès la deuxième.'}));
+  if(!pts.length)card.append(h('p',{class:'muted small',text:'Pas de données sur cette période.'}));
+  else{
+    const cap=h('div',{class:'cap muted'});
+    const show=i=>{const p=pts[i];cap.className='cap';cap.textContent=fmtD(p.t)+' : '+fmtN(p.v)+' '+unit+'  ('+setsText(p.sets)+')';};
+    card.append(chart(pts,show),cap);show(pts.length-1);
+    if(pts.length<2)card.append(h('p',{class:'small muted',text:'Une seule séance pour l’instant : la courbe apparaît dès la deuxième.'}));
+  }
+  const b=r.weighted?bestEstimate(n,scope):null;
+  if(b)card.append(h('div',{class:'stats',style:'grid-template-columns:1fr'},
+    h('div',{class:'stat'},h('b',{text:fmtN(b.v)+' kg'}),h('span',{text:'1RM estimé · d’après '+b.r+'×'+fmtN(b.w)+' le '+fmtD(b.t,{day:'numeric',month:'short'})}))));
   return card;
 }
 function renderProgress(){
   const root=$('#view');root.replaceChildren();
   const names=new Map();doneList().forEach(s=>s.ex.forEach(e=>{if(e.sets.some(x=>x.ok))names.set(e.n,(names.get(e.n)||0)+1);}));
   const opts=[...names.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'fr')).map(x=>x[0]);
-  if(S.metric!=='max'&&S.metric!=='e1rm')S.metric='max';
   const days={'1m':30,'3m':92,'6m':183,all:0}[S.range]||0;
-  const head=h('div',{class:'card'},h('h2',{text:'Progression'}),
-    h('div',{class:'chips'},[['max','Charge max'],['e1rm','1RM estimé']].map(m=>h('button',{type:'button',class:'chip'+(S.metric===m[0]?' on':''),onclick:()=>{S.metric=m[0];renderProgress();}},m[1]))),
+  const head=h('div',{class:'card'},h('h2',{text:'Progression'}));
+  if(!opts.length){head.append(h('p',{class:'muted',text:'Termine une première séance pour voir tes courbes.'}));root.append(head);root.append(dataCard());return;}
+  if(!S.progEx||opts.indexOf(S.progEx)<0)S.progEx=opts[0];
+  head.append(
+    h('select',{class:'field','aria-label':'Exercice',onchange:e=>{S.progEx=e.target.value;renderProgress();}},opts.map(o=>h('option',{value:o,selected:o===S.progEx},o))),
     h('div',{class:'chips'},[['1m','1 mois'],['3m','3 mois'],['6m','6 mois'],['all','Tout']].map(r=>h('button',{type:'button',class:'chip'+(S.range===r[0]?' on':''),onclick:()=>{S.range=r[0];renderProgress();}},r[1]))));
-  if(!opts.length)head.append(h('p',{class:'muted',text:'Termine une première séance pour voir tes courbes.'}));
   root.append(head);
-  opts.forEach(n=>root.append(exoChart(n,days)));
+  root.append(exoChart(S.progEx,days));
   root.append(dataCard());
 }
 
