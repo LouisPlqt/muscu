@@ -243,12 +243,12 @@ const noteOpen=new Set();
 function startSession(name,copyFrom){
   const s={id:newId(),start:Date.now(),name:name||'',done:false,notes:'',ex:[]};
   if(copyFrom){s.name=s.name||copyFrom.name||'';
-    copyFrom.ex.forEach(e=>s.ex.push({n:e.n,m:e.m,sets:e.sets.map(()=>({w:null,r:null,ok:false}))}));}
+    copyFrom.ex.forEach(e=>{const x={n:e.n,m:e.m,sets:e.sets.map(()=>({w:null,r:null,ok:false}))};if(e.tplNote)x.note=e.tplNote;s.ex.push(x);});}
   touch(s);S.active=s;render();
 }
 function startRoutine(r){
   if(S.active){toast('Termine ou abandonne la séance en cours d’abord.');return;}
-  S.tab='train';startSession(r.name,{name:r.name,ex:r.ex.map(e=>({n:e.n,m:e.m,sets:Array.from({length:e.sets||3},()=>0)}))});
+  S.tab='train';startSession(r.name,{name:r.name,ex:r.ex.map(e=>({n:e.n,m:e.m,tplNote:e.note||'',sets:Array.from({length:e.sets||3},()=>0)}))});
 }
 function addExercise(n,m){
   const s=S.active;if(!s)return;
@@ -404,7 +404,7 @@ function renderHistory(){
       if(s.notes)card.append(h('p',{class:'small muted',text:'Notes : '+s.notes}));
       const del=h('button',{class:'btn ghost',type:'button'});twoStep(del,'Supprimer','Supprimer définitivement ?',()=>{removeSession(s.id);S.openHist.delete(s.id);renderHistory();});
       card.append(h('div',{class:'row'},
-        h('button',{class:'btn',type:'button',onclick:()=>{S.routines.push({id:'r-'+Date.now().toString(36),name:s.name||('Séance du '+fmtD(s.start)),ex:s.ex.map(e=>({n:e.n,m:e.m,sets:e.sets.length}))});saveLocal();toast('Routine enregistrée (onglet Routines).');}},'Enregistrer comme routine'),
+        h('button',{class:'btn',type:'button',onclick:()=>{S.routines.push({id:'r-'+Date.now().toString(36),name:s.name||('Séance du '+fmtD(s.start)),ex:s.ex.map(e=>({n:e.n,m:e.m,sets:e.sets.length,note:e.note||''}))});saveLocal();toast('Routine enregistrée (onglet Routines).');}},'Enregistrer comme routine'),
         !S.active&&h('button',{class:'btn',type:'button',onclick:()=>{S.tab='train';startSession('',s);window.scrollTo(0,0);}},'Refaire cette séance'),del));
     }
     root.append(card);
@@ -503,6 +503,14 @@ function weeklyCard(){
 }
 
 /* ---------- Routines ---------- */
+function rtNote(ed,e){
+  const key='rt|'+ed.id+'|'+e.n;
+  if(e.note||noteOpen.has(key))
+    return h('textarea',{class:'field exnote',rows:'2','data-k':key,style:'padding:10px 12px',placeholder:'Note pour cet exercice (réglage, consigne, tempo…)','aria-label':'Note pour '+e.n,
+      oninput:ev=>{e.note=ev.target.value;}},e.note||'');
+  return h('button',{class:'btn ghost',type:'button',onclick:()=>{noteOpen.add(key);renderRoutines();
+    const t=[...document.querySelectorAll('textarea.exnote')].find(x=>x.dataset.k===key);if(t)t.focus();}},'+ Ajouter une note');
+}
 function renderRoutines(){
   const root=$('#view');root.replaceChildren();const ed=S.routineEdit;
   if(ed){
@@ -518,7 +526,8 @@ function renderRoutines(){
         h('span',{class:'hint',text:'séries'}),h('span',{class:'gap'}),
         h('button',{type:'button','aria-label':'Monter',onclick:()=>{if(i>0){const t=ed.ex[i-1];ed.ex[i-1]=ed.ex[i];ed.ex[i]=t;renderRoutines();}}},'↑'),
         h('button',{type:'button','aria-label':'Descendre',onclick:()=>{if(i<ed.ex.length-1){const t=ed.ex[i+1];ed.ex[i+1]=ed.ex[i];ed.ex[i]=t;renderRoutines();}}},'↓'),
-        h('button',{type:'button','aria-label':'Retirer '+e.n,onclick:()=>{ed.ex.splice(i,1);renderRoutines();}},'✕')))));
+        h('button',{type:'button','aria-label':'Retirer '+e.n,onclick:()=>{ed.ex.splice(i,1);renderRoutines();}},'✕')),
+      rtNote(ed,e))));
     root.append(card);
     root.append(h('button',{class:'btn wide',type:'button',style:'border-style:dashed',onclick:()=>openPick((n,m)=>{ed.ex.push({n,m,sets:3});})},'+ Ajouter un exercice'));
     root.append(h('button',{class:'btn primary wide',type:'button',onclick:()=>{
@@ -537,7 +546,7 @@ function renderRoutines(){
     twoStep(del,'Supprimer','Supprimer ?',()=>{S.routines=S.routines.filter(x=>x.id!==r.id);saveLocal();renderRoutines();});
     root.append(h('section',{class:'card'},
       h('h3',{text:r.name}),
-      r.ex.map(e=>h('div',{class:'small'},e.n+' · '+e.sets+' séries')),
+      r.ex.map(e=>h('div',{},h('div',{class:'small'},e.n+' · '+e.sets+' séries'),e.note&&h('div',{class:'hint',text:'Note : '+e.note}))),
       h('div',{class:'row'},
         h('button',{class:'btn primary',type:'button',onclick:()=>startRoutine(r)},'Lancer'),
         h('button',{class:'btn',type:'button',onclick:()=>{S.routineEdit=JSON.parse(JSON.stringify(r));renderRoutines();}},'Modifier'),del)));
