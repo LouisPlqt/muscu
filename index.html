@@ -169,7 +169,7 @@ const LIB=[
 const NAMES=['Haut du corps','Bas du corps','Push','Pull','Jambes','Full body'];
 
 const LS='muscu:v1';
-const S={tab:'train',sessions:new Map(),syncEx:{},progSess:'all',custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'e1rm',pick:null,sync:'local',openHist:new Set()};
+const S={tab:'train',sessions:new Map(),syncEx:{},progSess:{},custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'max',pick:null,sync:'local',openHist:new Set()};
 
 /* ---------- Utilitaires ---------- */
 const $=(s,r)=>(r||document).querySelector(s);
@@ -419,16 +419,17 @@ function renderHistory(){
 
 /* ---------- Progrès ---------- */
 function exerciseSeries(n,metric,scope){
+  const sess=doneList().reverse().filter(scope||(()=>true)).map(s=>({s,e:s.ex.find(x=>x.n===n)})).filter(o=>o.e&&o.e.sets.some(t=>t.ok));
+  const weighted=sess.some(o=>o.e.sets.some(t=>t.ok&&t.w>0));
   const pts=[];
-  doneList().reverse().filter(scope||(()=>true)).forEach(s=>{
-    const e=s.ex.find(x=>x.n===n);if(!e)return;const sets=e.sets.filter(x=>x.ok);if(!sets.length)return;
-    let v=null;
+  sess.forEach(o=>{
+    const sets=o.e.sets.filter(t=>t.ok);let v=null;
     if(metric==='e1rm'){sets.forEach(x=>{const k=est(x.w,x.r);if(k!=null&&(v==null||k>v))v=k;});}
-    else if(metric==='max'){sets.forEach(x=>{if(x.w>0&&(v==null||x.w>v))v=x.w;});}
-    else v=sets.reduce((a,x)=>a+(x.w>0?x.w*x.r:x.r),0);
-    if(v!=null)pts.push({t:s.start,v,sets});
+    else if(weighted){sets.forEach(x=>{if(x.w>0&&(v==null||x.w>v))v=x.w;});}
+    else sets.forEach(x=>{if(v==null||x.r>v)v=x.r;});   /* poids du corps : on suit les répétitions max */
+    if(v!=null)pts.push({t:o.s.start,v,sets});
   });
-  return pts;
+  return{pts,weighted};
 }
 function chart(pts,onPick){
   const W=340,H=190,L=40,R=14,T=16,B=26,svg=sv('svg',{viewBox:'0 0 '+W+' '+H,class:'chart',role:'img','aria-label':'Courbe de progression'});
@@ -447,70 +448,36 @@ function chart(pts,onPick){
   if(pts.length>1){const b=sv('text',{class:'axis',x:W-R,y:H-6,'text-anchor':'end'});b.textContent=fmtD(pts[pts.length-1].t,{day:'numeric',month:'short'});svg.append(b);}
   return svg;
 }
+function exoChart(n,days){
+  const tname=x=>(x.name||'').trim()||'Sans nom';
+  const types=[...new Set(doneList().filter(x=>x.ex.some(e=>e.n===n&&e.sets.some(t=>t.ok))).map(tname))];
+  let sel=S.progSess[n]||'all';if(sel!=='all'&&types.indexOf(sel)<0)sel='all';
+  const scope=x=>sel==='all'||tname(x)===sel;
+  const r=exerciseSeries(n,S.metric,scope),pts=r.pts.filter(p=>!days||p.t>=Date.now()-days*864e5);
+  const unit=S.metric==='e1rm'||r.weighted?'kg':'reps';
+  const card=h('section',{class:'card'},h('h3',{text:n}),
+    h('div',{class:'hint',text:(S.metric==='e1rm'?'1RM estimé':(r.weighted?'Charge max':'Répétitions max (poids du corps)'))+' · en '+unit}));
+  if(types.length>1)card.append(h('div',{class:'chips'},['all'].concat(types).map(t=>h('button',{type:'button',class:'chip'+(sel===t?' on':''),onclick:()=>{S.progSess[n]=t;renderProgress();}},t==='all'?'Toutes les séances':t))));
+  if(!pts.length){card.append(h('p',{class:'muted small',text:S.metric==='e1rm'&&!r.weighted&&r.pts.length===0?'Pas de 1RM pour un exercice au poids du corps.':'Pas de données sur cette période.'}));return card;}
+  const cap=h('div',{class:'cap muted'});
+  const show=i=>{const p=pts[i];cap.className='cap';cap.textContent=fmtD(p.t)+' : '+fmtN(p.v)+' '+unit+'  ('+setsText(p.sets)+')';};
+  card.append(chart(pts,show),cap);show(pts.length-1);
+  if(pts.length<2)card.append(h('p',{class:'small muted',text:'Une seule séance pour l’instant : la courbe apparaît dès la deuxième.'}));
+  return card;
+}
 function renderProgress(){
   const root=$('#view');root.replaceChildren();
-  /* séries par muscle */
-  const cur=weekSets(0),prev=weekSets(-1),keys=MUSCLES.filter(m=>cur.m.get(m)||prev.m.get(m));
-  const bars=h('div',{class:'card'},h('h2',{text:'Séries par muscle'}),h('p',{class:'small muted',text:'Cette semaine (barre rouge) et la semaine dernière (gris). Le trait marque 10 séries, le bas de la zone utile pour progresser. La barre est pleine à 20.'}));
-  if(!keys.length)bars.append(h('p',{class:'muted',text:'Valide des séries pour voir ton volume hebdomadaire.'}));
-  keys.forEach(m=>{const c=cur.m.get(m)||0,p=prev.m.get(m)||0;
-    bars.append(h('div',{class:'bar'},h('span',{text:m}),
-      h('div',{class:'track'},h('div',{class:'fill prev',style:'width:'+Math.min(p/20,1)*100+'%'}),h('div',{class:'fill',style:'position:relative;width:'+Math.min(c/20,1)*100+'%'}),h('div',{class:'tick'})),
-      h('span',{class:'v',text:String(c)})));});
-  root.append(bars);
-  root.append(weeklyCard());
-  /* progression par exercice */
   const names=new Map();doneList().forEach(s=>s.ex.forEach(e=>{if(e.sets.some(x=>x.ok))names.set(e.n,(names.get(e.n)||0)+1);}));
   const opts=[...names.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0],'fr')).map(x=>x[0]);
-  if(!opts.length){root.append(h('div',{class:'card'},h('h2',{text:'Progression'}),h('p',{class:'muted',text:'Termine une première séance pour voir tes courbes.'})));}
-  else{
-    if(!S.progEx||opts.indexOf(S.progEx)<0)S.progEx=opts[0];
-    const sel=h('select',{class:'field','aria-label':'Exercice',onchange:e=>{S.progEx=e.target.value;S.progSess='all';renderProgress();}},opts.map(o=>h('option',{value:o,selected:o===S.progEx},o)));
-    const tname=x=>(x.name||'').trim()||'Sans nom';
-    const types=[...new Set(doneList().filter(x=>x.ex.some(e=>e.n===S.progEx&&e.sets.some(t=>t.ok))).map(tname))];
-    if(S.progSess!=='all'&&types.indexOf(S.progSess)<0)S.progSess='all';
-    const scope=x=>S.progSess==='all'||tname(x)===S.progSess;
-    const sessChips=types.length>1?h('div',{class:'chips'},['all'].concat(types).map(t=>h('button',{type:'button',class:'chip'+(S.progSess===t?' on':''),onclick:()=>{S.progSess=t;renderProgress();}},t==='all'?'Toutes les séances':t))):null;
-    const mets=[['e1rm','1RM estimé'],['max','Charge max'],['vol','Volume']];
-    const chips=h('div',{class:'chips'},mets.map(m=>h('button',{type:'button',class:'chip'+(S.metric===m[0]?' on':''),onclick:()=>{S.metric=m[0];renderProgress();}},m[1])));
-    const days={'1m':30,'3m':92,'6m':183,all:0}[S.range]||0;
-    let pts=exerciseSeries(S.progEx,S.metric,scope).filter(p=>!days||p.t>=Date.now()-days*864e5);
-    const rng=h('div',{class:'chips'},[['1m','1 mois'],['3m','3 mois'],['6m','6 mois'],['all','Tout']].map(r=>h('button',{type:'button',class:'chip'+(S.range===r[0]?' on':''),onclick:()=>{S.range=r[0];renderProgress();}},r[1])));
-    const cap=h('div',{class:'cap muted'});
-    const card=h('div',{class:'card'},h('h2',{text:'Progression'}),sel,sessChips,chips,rng);
-    if(!pts.length)card.append(h('p',{class:'muted',text:'Pas de données pour cette mesure ou cette période (poids du corps ? essaie Volume).'}));
-    else{
-      const show=i=>{const p=pts[i];cap.className='cap';cap.textContent=fmtD(p.t)+' : '+fmtN(p.v)+(S.metric==='vol'?'':' kg')+'  ('+setsText(p.sets)+')';};
-      card.append(chart(pts,show),cap);show(pts.length-1);
-      if(pts.length<2)card.append(h('p',{class:'small muted',text:'Une seule séance pour l’instant : la courbe apparaît dès la deuxième.'}));
-    }
-    root.append(card);
-    /* records */
-    const all=doneList().filter(s=>scope(s)&&s.ex.some(e=>e.n===S.progEx));let bw=null,bwr=0,b1=null;
-    all.forEach(s=>s.ex.filter(e=>e.n===S.progEx).forEach(e=>e.sets.filter(x=>x.ok).forEach(x=>{
-      if(x.w>0&&(bw==null||x.w>bw||(x.w===bw&&x.r>bwr))){bw=x.w;bwr=x.r;}const k=est(x.w,x.r);if(k!=null&&(b1==null||k>b1))b1=k;})));
-    const rec=h('div',{class:'card'},h('h2',{text:'Records · '+S.progEx}),
-      h('div',{class:'stats'},
-        h('div',{class:'stat'},h('b',{text:bw!=null?bwr+'×'+fmtN(bw):'–'}),h('span',{text:'charge max'})),
-        h('div',{class:'stat'},h('b',{text:b1!=null?fmtN(b1):'–'}),h('span',{text:'1RM estimé (kg)'})),
-        h('div',{class:'stat'},h('b',{text:String(all.length)}),h('span',{text:'séances'}))));
-    all.slice(0,5).forEach(s=>{const e=s.ex.find(x=>x.n===S.progEx);rec.append(h('div',{class:'hist-ex'},h('b',{text:fmtD(s.start)}),h('div',{class:'small',text:setsText(e.sets.filter(x=>x.ok))})));});
-    root.append(rec);
-  }
+  if(S.metric!=='max'&&S.metric!=='e1rm')S.metric='max';
+  const days={'1m':30,'3m':92,'6m':183,all:0}[S.range]||0;
+  const head=h('div',{class:'card'},h('h2',{text:'Progression'}),
+    h('div',{class:'chips'},[['max','Charge max'],['e1rm','1RM estimé']].map(m=>h('button',{type:'button',class:'chip'+(S.metric===m[0]?' on':''),onclick:()=>{S.metric=m[0];renderProgress();}},m[1]))),
+    h('div',{class:'chips'},[['1m','1 mois'],['3m','3 mois'],['6m','6 mois'],['all','Tout']].map(r=>h('button',{type:'button',class:'chip'+(S.range===r[0]?' on':''),onclick:()=>{S.range=r[0];renderProgress();}},r[1]))));
+  if(!opts.length)head.append(h('p',{class:'muted',text:'Termine une première séance pour voir tes courbes.'}));
+  root.append(head);
+  opts.forEach(n=>root.append(exoChart(n,days)));
   root.append(dataCard());
-}
-
-function weeklyCard(){
-  const data=[];for(let o=-7;o<=0;o++){const w=weekSets(o);let n=0;w.m.forEach(v=>{n+=v;});data.push({t:weekStart(o),n});}
-  const card=h('div',{class:'card'},h('h2',{text:'Séries par semaine'}),h('p',{class:'small muted',text:'Total des séries validées sur les 8 dernières semaines.'}));
-  const max=Math.max(10,...data.map(d=>d.n)),W=340,H=150,L=8,B=22,T=18,bw=(W-L*2)/data.length;
-  const svg=sv('svg',{viewBox:'0 0 '+W+' '+H,class:'chart',role:'img','aria-label':'Séries par semaine sur 8 semaines'});
-  data.forEach((d,i)=>{
-    const hh=(H-T-B)*d.n/max,x=L+i*bw+6,cx=x+(bw-12)/2;
-    svg.append(sv('rect',{x,y:H-B-Math.max(hh,1),width:bw-12,height:Math.max(hh,1),rx:3,style:'fill:'+(i===data.length-1?'var(--accent)':'var(--line)')}));
-    const v=sv('text',{class:'axis',x:cx,y:H-B-hh-4,'text-anchor':'middle'});v.textContent=d.n||'';svg.append(v);
-    const l=sv('text',{class:'axis',x:cx,y:H-6,'text-anchor':'middle'});l.textContent=fmtD(d.t,{day:'numeric',month:'numeric'});svg.append(l);});
-  card.append(svg);return card;
 }
 
 /* ---------- Routines ---------- */
