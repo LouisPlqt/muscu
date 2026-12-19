@@ -125,6 +125,8 @@ button{cursor:pointer}
 .pick b{font-weight:600}
 .pick small{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .hint{font-size:13px;color:var(--muted)}
+.sync{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;color:var(--muted)}
+.sync input{width:22px;height:22px;flex:none;accent-color:var(--accent)}
 .rt-ex{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:8px}
 .step{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .step button{min-width:44px;min-height:44px;border:1px solid var(--line);background:var(--surface);border-radius:10px;font-weight:700}
@@ -167,7 +169,7 @@ const LIB=[
 const NAMES=['Haut du corps','Bas du corps','Push','Pull','Jambes','Full body'];
 
 const LS='muscu:v1';
-const S={tab:'train',sessions:new Map(),custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'e1rm',pick:null,sync:'local',openHist:new Set()};
+const S={tab:'train',sessions:new Map(),syncEx:{},progSess:'all',custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'e1rm',pick:null,sync:'local',openHist:new Set()};
 
 /* ---------- Utilitaires ---------- */
 const $=(s,r)=>(r||document).querySelector(s);
@@ -203,9 +205,13 @@ function weekSets(off){
     for(const e of s.ex){const n=e.sets.filter(x=>x.ok).length;if(n)m.set(e.m,(m.get(e.m)||0)+n);}}
   return{m,sess};
 }
-function lastOf(n,excl){
-  let best=null;
+/* Une séance est du même "type" si elle porte le même nom (Push, Upper…). Par défaut, les perfs d'un exercice
+   ne sont reprises que dans les séances du même type ; avec "synchroniser", dans toutes les séances. */
+function sameType(a,b){return norm((a||'').trim())===norm((b||'').trim());}
+function lastOf(n,excl,sname,forceAll){
+  let best=null;const all=forceAll||!!S.syncEx[n];
   for(const s of S.sessions.values()){if(!s.done||s.id===excl)continue;
+    if(!all&&!sameType(s.name,sname))continue;
     const e=s.ex.find(x=>x.n===n);if(!e)continue;
     const sets=e.sets.filter(x=>x.ok);if(!sets.length)continue;
     if(!best||s.start>best.date)best={date:s.start,sets,note:e.note||''};}
@@ -225,11 +231,11 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTi
 /* ---------- Stockage local (tout reste sur le téléphone) ---------- */
 function loadLocal(){
   try{const j=JSON.parse(localStorage.getItem(LS)||'null');
-    if(j){(j.sessions||[]).forEach(s=>S.sessions.set(s.id,s));S.custom=j.custom||[];S.routines=j.routines||[];}}catch(e){}
+    if(j){(j.sessions||[]).forEach(s=>S.sessions.set(s.id,s));S.custom=j.custom||[];S.routines=j.routines||[];S.syncEx=j.syncEx||{};}}catch(e){}
   S.sessions.forEach(x=>{if(!x.done)x.ex.forEach(e=>e.sets.forEach(t=>{t.ok=t.r!=null&&t.r>0;}));});
 }
 function saveLocal(){
-  try{localStorage.setItem(LS,JSON.stringify({sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines}));}
+  try{localStorage.setItem(LS,JSON.stringify({sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx}));}
   catch(e){toast('Enregistrement impossible : stockage plein ou bloqué.');}
 }
 function touch(s){s.updated=Date.now();S.sessions.set(s.id,s);saveLocal();}
@@ -251,7 +257,7 @@ function startRoutine(r){
 }
 function addExercise(n,m){
   const s=S.active;if(!s)return;
-  const last=lastOf(n,s.id),c=last?last.sets.length:3,sets=[];
+  const last=lastOf(n,s.id,s.name),c=last?last.sets.length:3,sets=[];
   for(let i=0;i<c;i++)sets.push({w:null,r:null,ok:false});
   s.ex.push({n,m,sets});touch(s);
 }
@@ -262,7 +268,7 @@ function finishSession(){
   const prs=[];
   s.ex.forEach(e=>{
     const cur=bestE1(e.sets);if(cur==null)return;let prior=null;
-    S.sessions.forEach(o=>{if(!o.done||o.id===s.id)return;const oe=o.ex.find(x=>x.n===e.n);
+    S.sessions.forEach(o=>{if(!o.done||o.id===s.id)return;if(!S.syncEx[e.n]&&!sameType(o.name,s.name))return;const oe=o.ex.find(x=>x.n===e.n);
       if(oe){const b=bestE1(oe.sets);if(b!=null&&(prior==null||b>prior))prior=b;}});
     if(prior!=null&&cur>prior+0.05)prs.push('Record · '+e.n+' · 1RM ≈ '+fmtN(cur)+' kg');
   });
@@ -319,18 +325,24 @@ function noteBlock(s,e){
   return h('button',{class:'btn ghost',type:'button',onclick:()=>{noteOpen.add(key);render();
     const t=[...document.querySelectorAll('textarea.exnote')].find(x=>x.dataset.k===key);if(t)t.focus();}},'+ Ajouter une note');
 }
+function syncToggle(n,after){
+  const cb=h('input',{type:'checkbox',checked:!!S.syncEx[n],onchange:()=>{if(cb.checked)S.syncEx[n]=true;else delete S.syncEx[n];saveLocal();after();}});
+  return h('label',{class:'sync'},cb,h('span',{text:'Synchroniser les perfs avec les autres séances'}));
+}
 function exCard(s,e,i){
-  const last=lastOf(e.n,s.id);
+  const last=lastOf(e.n,s.id,s.name);
+  const other=!last&&!S.syncEx[e.n]?lastOf(e.n,s.id,s.name,true):null;
   const del=h('button',{class:'icon-btn','aria-label':'Retirer '+e.n,type:'button'});
   twoStep(del,'✕','Retirer ?',()=>{s.ex.splice(i,1);touch(s);render();});
   return h('section',{class:'card'},
     h('div',{class:'ex-h'},h('div',{},h('h3',{text:e.n}),h('span',{class:'tag',text:e.m})),del),
-    h('p',{class:'last',text:last?'Dernière fois, '+fmtD(last.date)+' : '+setsText(last.sets):'Première fois : pas encore d’historique.'}),
+    h('p',{class:'last',text:last?'Dernière fois, '+fmtD(last.date)+' : '+setsText(last.sets):(other?'Première fois dans cette séance. Tu as déjà fait cet exercice ailleurs : coche « Synchroniser » pour reprendre ces perfs.':'Première fois : pas encore d’historique.')}),
     last&&last.note&&h('p',{class:'last',text:'Note de la dernière fois : '+last.note}),
     h('div',{class:'sets'},
       h('div',{class:'set-h'},h('span',{text:'#'}),h('span',{text:'Précédent'}),h('span',{text:'Reps'}),h('span',{text:'kg'})),
       e.sets.map((x,j)=>setRow(s,e,j,last))),
     noteBlock(s,e),
+    syncToggle(e.n,render),
     h('div',{class:'row'},
       h('button',{class:'btn',type:'button',style:'flex:1',onclick:()=>{const p=e.sets[e.sets.length-1];e.sets.push({w:p?p.w:null,r:null,ok:false});touch(s);render();}},'+ Série'),
       e.sets.length>1&&h('button',{class:'btn ghost',type:'button',onclick:()=>{e.sets.pop();touch(s);render();}},'− Série')));
@@ -408,9 +420,9 @@ function renderHistory(){
 }
 
 /* ---------- Progrès ---------- */
-function exerciseSeries(n,metric){
+function exerciseSeries(n,metric,scope){
   const pts=[];
-  doneList().reverse().forEach(s=>{
+  doneList().reverse().filter(scope||(()=>true)).forEach(s=>{
     const e=s.ex.find(x=>x.n===n);if(!e)return;const sets=e.sets.filter(x=>x.ok);if(!sets.length)return;
     let v=null;
     if(metric==='e1rm'){sets.forEach(x=>{const k=est(x.w,x.r);if(k!=null&&(v==null||k>v))v=k;});}
@@ -455,14 +467,19 @@ function renderProgress(){
   if(!opts.length){root.append(h('div',{class:'card'},h('h2',{text:'Progression'}),h('p',{class:'muted',text:'Termine une première séance pour voir tes courbes.'})));}
   else{
     if(!S.progEx||opts.indexOf(S.progEx)<0)S.progEx=opts[0];
-    const sel=h('select',{class:'field','aria-label':'Exercice',onchange:e=>{S.progEx=e.target.value;renderProgress();}},opts.map(o=>h('option',{value:o,selected:o===S.progEx},o)));
+    const sel=h('select',{class:'field','aria-label':'Exercice',onchange:e=>{S.progEx=e.target.value;S.progSess='all';renderProgress();}},opts.map(o=>h('option',{value:o,selected:o===S.progEx},o)));
+    const tname=x=>(x.name||'').trim()||'Sans nom';
+    const types=[...new Set(doneList().filter(x=>x.ex.some(e=>e.n===S.progEx&&e.sets.some(t=>t.ok))).map(tname))];
+    if(S.progSess!=='all'&&types.indexOf(S.progSess)<0)S.progSess='all';
+    const scope=x=>S.progSess==='all'||tname(x)===S.progSess;
+    const sessChips=types.length>1?h('div',{class:'chips'},['all'].concat(types).map(t=>h('button',{type:'button',class:'chip'+(S.progSess===t?' on':''),onclick:()=>{S.progSess=t;renderProgress();}},t==='all'?'Toutes les séances':t))):null;
     const mets=[['e1rm','1RM estimé'],['max','Charge max'],['vol','Volume']];
     const chips=h('div',{class:'chips'},mets.map(m=>h('button',{type:'button',class:'chip'+(S.metric===m[0]?' on':''),onclick:()=>{S.metric=m[0];renderProgress();}},m[1])));
     const days={'1m':30,'3m':92,'6m':183,all:0}[S.range]||0;
-    let pts=exerciseSeries(S.progEx,S.metric).filter(p=>!days||p.t>=Date.now()-days*864e5);
+    let pts=exerciseSeries(S.progEx,S.metric,scope).filter(p=>!days||p.t>=Date.now()-days*864e5);
     const rng=h('div',{class:'chips'},[['1m','1 mois'],['3m','3 mois'],['6m','6 mois'],['all','Tout']].map(r=>h('button',{type:'button',class:'chip'+(S.range===r[0]?' on':''),onclick:()=>{S.range=r[0];renderProgress();}},r[1])));
     const cap=h('div',{class:'cap muted'});
-    const card=h('div',{class:'card'},h('h2',{text:'Progression'}),sel,chips,rng);
+    const card=h('div',{class:'card'},h('h2',{text:'Progression'}),sel,sessChips,chips,rng);
     if(!pts.length)card.append(h('p',{class:'muted',text:'Pas de données pour cette mesure ou cette période (poids du corps ? essaie Volume).'}));
     else{
       const show=i=>{const p=pts[i];cap.className='cap';cap.textContent=fmtD(p.t)+' : '+fmtN(p.v)+(S.metric==='vol'?'':' kg')+'  ('+setsText(p.sets)+')';};
@@ -471,7 +488,7 @@ function renderProgress(){
     }
     root.append(card);
     /* records */
-    const all=doneList().filter(s=>s.ex.some(e=>e.n===S.progEx));let bw=null,bwr=0,b1=null;
+    const all=doneList().filter(s=>scope(s)&&s.ex.some(e=>e.n===S.progEx));let bw=null,bwr=0,b1=null;
     all.forEach(s=>s.ex.filter(e=>e.n===S.progEx).forEach(e=>e.sets.filter(x=>x.ok).forEach(x=>{
       if(x.w>0&&(bw==null||x.w>bw||(x.w===bw&&x.r>bwr))){bw=x.w;bwr=x.r;}const k=est(x.w,x.r);if(k!=null&&(b1==null||k>b1))b1=k;})));
     const rec=h('div',{class:'card'},h('h2',{text:'Records · '+S.progEx}),
@@ -523,7 +540,7 @@ function renderRoutines(){
         h('button',{type:'button','aria-label':'Monter',onclick:()=>{if(i>0){const t=ed.ex[i-1];ed.ex[i-1]=ed.ex[i];ed.ex[i]=t;renderRoutines();}}},'↑'),
         h('button',{type:'button','aria-label':'Descendre',onclick:()=>{if(i<ed.ex.length-1){const t=ed.ex[i+1];ed.ex[i+1]=ed.ex[i];ed.ex[i]=t;renderRoutines();}}},'↓'),
         h('button',{type:'button','aria-label':'Retirer '+e.n,onclick:()=>{ed.ex.splice(i,1);renderRoutines();}},'✕')),
-      rtNote(ed,e))));
+      rtNote(ed,e),syncToggle(e.n,renderRoutines))));
     root.append(card);
     root.append(h('button',{class:'btn wide',type:'button',style:'border-style:dashed',onclick:()=>openPick((n,m)=>{ed.ex.push({n,m,sets:3});})},'+ Ajouter un exercice'));
     root.append(h('button',{class:'btn primary wide',type:'button',onclick:()=>{
@@ -557,7 +574,7 @@ function download(name,text,type){
   const a=h('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
 }
 const stamp=()=>new Date().toISOString().slice(0,10);
-function exportJson(){download('muscu-sauvegarde-'+stamp()+'.json',JSON.stringify({app:'muscu',v:1,sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines},null,1),'application/json');toast('Sauvegarde téléchargée.');}
+function exportJson(){download('muscu-sauvegarde-'+stamp()+'.json',JSON.stringify({app:'muscu',v:1,sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx},null,1),'application/json');toast('Sauvegarde téléchargée.');}
 function exportCsv(){
   const rows=[['date','seance','exercice','muscle','serie','reps','kg','1rm_estime','note']];
   doneList().reverse().forEach(s=>s.ex.forEach(e=>e.sets.filter(x=>x.ok).forEach((x,j)=>{
@@ -573,6 +590,7 @@ function importJson(file){
       let n=0;
       j.sessions.forEach(x=>{if(!x||!x.id||!Array.isArray(x.ex))return;const o=S.sessions.get(x.id);if(!o||(x.updated||0)>(o.updated||0)){S.sessions.set(x.id,x);n++;}});
       (j.custom||[]).forEach(c=>{if(c&&c.n&&!S.custom.some(y=>y.n===c.n))S.custom.push(c);});
+      Object.keys(j.syncEx||{}).forEach(k=>{if(j.syncEx[k])S.syncEx[k]=true;});
       (j.routines||[]).forEach(r=>{if(r&&r.id&&!S.routines.some(y=>y.id===r.id))S.routines.push(r);});
       pickActive();saveLocal();toast(n+' séance(s) importée(s).');render();
     }catch(e){toast('Fichier illisible : choisis une sauvegarde .json créée par cette app.');}
