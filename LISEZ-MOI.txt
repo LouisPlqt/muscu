@@ -25,9 +25,11 @@ DONNÉES
   données du navigateur ou désinstalles l'app : fais une sauvegarde .json de temps en temps
   (onglet Progrès > Mes données). Tu peux la restaurer sur un autre téléphone.
 
-MISE À JOUR DE L'APP
-  Sur GitHub : ouvre chaque fichier modifié > icône crayon (ou "Add file > Upload files" pour tout
-  remplacer) > Commit. Change aussi VERSION dans sw.js (ex. muscu-v3) pour que les téléphones
-  récupèrent la nouvelle version : ferme puis rouvre l'app 2 fois.
+MISE À JOUR DE L'APP (simple)
+  1. Sur GitHub, ouvre ton dépôt > "Add file" > "Upload files".
+  2. Glisse les fichiers modifiés (en général juste index.html) et clique "Commit changes".
+     Un fichier du même nom remplace l'ancien.
+  3. Attends 1 à 2 minutes, puis ouvre l'app avec du réseau : elle se met à jour toute seule.
+  Rien d'autre à faire (pas de numéro de version à changer).
   Tes données ne sont pas touchées, à condition que l'adresse du site reste la même
-  (si tu changes le nom du dépôt ou de l'hébergeur, fais d'abord une sauvegarde .json).
+  (si tu changes le nom du dépôt ou l'hébergeur, fais d'abord une sauvegarde .json).
