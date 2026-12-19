@@ -26,5 +26,8 @@ DONNÉES
   (onglet Progrès > Mes données). Tu peux la restaurer sur un autre téléphone.
 
 MISE À JOUR DE L'APP
-  Remplace les fichiers sur GitHub et change VERSION dans sw.js (ex. muscu-v2).
-  Tes données ne sont pas touchées.
+  Sur GitHub : ouvre chaque fichier modifié > icône crayon (ou "Add file > Upload files" pour tout
+  remplacer) > Commit. Change aussi VERSION dans sw.js (ex. muscu-v3) pour que les téléphones
+  récupèrent la nouvelle version : ferme puis rouvre l'app 2 fois.
+  Tes données ne sont pas touchées, à condition que l'adresse du site reste la même
+  (si tu changes le nom du dépôt ou de l'hébergeur, fais d'abord une sauvegarde .json).
