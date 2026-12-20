@@ -4,7 +4,7 @@
    met plus de 2,5 s à répondre, on sert la copie gardée sur le téléphone. */
 const CACHE = 'muscu-cache';
 const FILES = [
-  './', './index.html', './manifest.webmanifest',
+  './', './index.html', './manifest.webmanifest', './foods.js',
   './icon-192.png', './icon-512.png', './icon-maskable-512.png',
   './fonts/barlow-latin-400-normal.woff2', './fonts/barlow-latin-500-normal.woff2', './fonts/barlow-latin-600-normal.woff2',
   './fonts/barlow-condensed-latin-600-normal.woff2', './fonts/barlow-condensed-latin-700-normal.woff2'

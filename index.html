@@ -111,12 +111,20 @@ button{cursor:pointer}
 .chart .hit{fill:transparent;cursor:pointer}
 .cap{min-height:22px;font-weight:600}
 
-.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+.nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .nav button{background:none;border:0;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:600;color:var(--muted);border-radius:10px}
 .nav button svg{width:24px;height:24px}
 .nav button.on{color:var(--accent)}
 
 
+.nu-day{display:flex;align-items:center;gap:8px}
+.nu-day .lbl{flex:1;text-align:center;font:700 20px var(--display);text-transform:uppercase;min-height:46px;background:none;border:0;color:var(--ink)}
+.nu-big{font:700 44px/1 var(--display)}
+.nu-track{height:10px;border-radius:6px;background:var(--field);overflow:hidden}
+.nu-track i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.nu-row{display:flex;align-items:center;gap:8px;justify-content:space-between;border-top:1px solid var(--line);padding:8px 0}
+.nu-row button.main{flex:1;text-align:left;background:none;border:0;padding:4px 0;color:inherit;font:inherit;min-width:0}
+.nu-row b{display:block;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toast{position:fixed;left:16px;right:16px;top:calc(64px + env(safe-area-inset-top));z-index:20;max-width:528px;margin:0 auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:12px 14px;white-space:pre-line;font-weight:500;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 
 .sheet{position:fixed;inset:0;z-index:30;background:var(--bg);overflow-y:auto}
@@ -160,8 +168,10 @@ button{cursor:pointer}
   <button type="button" data-tab="routines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Routines</button>
   <button type="button" data-tab="history"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>Historique</button>
   <button type="button" data-tab="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/></svg>Progrès</button>
+  <button type="button" data-tab="nutrition"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-2-2-6-1.5-6 3 0 5 3 10 6 10s6-5 6-10c0-4.500-4-5-6-3z"/><path d="M12 7c0-2 1-3.500 3-4"/></svg>Nutrition</button>
 </nav>
 
+<script src="foods.js"></script>
 <script>
 (function(){
 'use strict';
@@ -185,7 +195,7 @@ const NAMES=['Haut du corps','Bas du corps','Push','Pull','Jambes','Full body'];
 const LS='muscu:v1',MLS='muscu:meta';let META={};
 function loadMeta(){try{META=JSON.parse(localStorage.getItem(MLS)||'{}')||{};}catch(e){META={};}}
 function saveMeta(){try{localStorage.setItem(MLS,JSON.stringify(META));}catch(e){}}
-const S={tab:'train',sessions:new Map(),syncEx:{},progSess:{},progView:'curves',photos:[],cmp:null,weights:[],wForm:{},wRange:'all',wAll:false,custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'max',pick:null,sync:'local',openHist:new Set(),editId:null,pastForm:null,exMgr:null,hiddenLib:[]};
+const S={tab:'train',sessions:new Map(),syncEx:{},progSess:{},progView:'curves',photos:[],cmp:null,weights:[],wForm:{},wRange:'all',wAll:false,custom:[],routines:[],routineEdit:null,pickCb:null,range:'all',active:null,progEx:null,metric:'max',pick:null,sync:'local',openHist:new Set(),editId:null,nu:{log:{},mine:[],goal:{}},nDay:null,fp:null,pastForm:null,exMgr:null,hiddenLib:[]};
 
 /* ---------- Utilitaires ---------- */
 const $=(s,r)=>(r||document).querySelector(s);
@@ -248,12 +258,12 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTi
 /* ---------- Stockage local (tout reste sur le téléphone) ---------- */
 function loadLocal(){
   try{const j=JSON.parse(localStorage.getItem(LS)||'null');
-    if(j){(j.sessions||[]).forEach(s=>S.sessions.set(s.id,s));S.custom=j.custom||[];S.routines=j.routines||[];S.syncEx=j.syncEx||{};S.weights=j.weights||[];S.hiddenLib=j.hiddenLib||[];}}catch(e){}
+    if(j){(j.sessions||[]).forEach(s=>S.sessions.set(s.id,s));S.custom=j.custom||[];S.routines=j.routines||[];S.syncEx=j.syncEx||{};S.weights=j.weights||[];S.hiddenLib=j.hiddenLib||[];if(j.nutri)S.nu=Object.assign({log:{},mine:[],goal:{}},j.nutri);}}catch(e){}
   loadMeta();
   S.sessions.forEach(x=>{if(!x.done)x.ex.forEach(e=>e.sets.forEach(t=>{t.ok=t.r!=null&&t.r>0;}));});
 }
 function saveLocal(){
-  try{localStorage.setItem(LS,JSON.stringify({sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights,hiddenLib:S.hiddenLib}));}
+  try{localStorage.setItem(LS,JSON.stringify({sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights,hiddenLib:S.hiddenLib,nutri:S.nu}));}
   catch(e){toast('Enregistrement impossible : stockage plein ou bloqué.');}
 }
 function touch(s){s.updated=Date.now();S.sessions.set(s.id,s);saveLocal();}
@@ -886,7 +896,7 @@ function download(name,text,type){
   const a=h('a',{href:url,download:name});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
 }
 const stamp=()=>new Date().toISOString().slice(0,10);
-function exportJson(){download('muscu-sauvegarde-'+stamp()+'.json',JSON.stringify({app:'muscu',v:1,sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights,hiddenLib:S.hiddenLib},null,1),'application/json');META.lastBackup=Date.now();saveMeta();toast('Sauvegarde téléchargée.');}
+function exportJson(){download('muscu-sauvegarde-'+stamp()+'.json',JSON.stringify({app:'muscu',v:1,sessions:[...S.sessions.values()],custom:S.custom,routines:S.routines,syncEx:S.syncEx,weights:S.weights,hiddenLib:S.hiddenLib,nutri:S.nu},null,1),'application/json');META.lastBackup=Date.now();saveMeta();toast('Sauvegarde téléchargée.');}
 function exportCsv(){
   const rows=[['date','seance','exercice','muscle','serie','reps','kg','1rm_estime','note']];
   doneList().reverse().forEach(s=>s.ex.forEach(e=>e.sets.filter(x=>x.ok).forEach((x,j)=>{
@@ -904,6 +914,9 @@ function importJson(file){
       (j.custom||[]).forEach(c=>{if(c&&c.n&&!S.custom.some(y=>y.n===c.n))S.custom.push(c);});
       Object.keys(j.syncEx||{}).forEach(k=>{if(j.syncEx[k])S.syncEx[k]=true;});
       (j.weights||[]).forEach(x=>{if(x&&x.date&&x.kg>0&&!S.weights.some(y=>y.date===x.date))S.weights.push(x);});S.weights.sort((a,b)=>a.date<b.date?-1:1);
+      if(j.nutri){const nn=j.nutri;Object.keys(nn.log||{}).forEach(dk=>{const cur=S.nu.log[dk]||(S.nu.log[dk]=[]);(nn.log[dk]||[]).forEach(en=>{if(en&&en.id&&!cur.some(y=>y.id===en.id))cur.push(en);});});
+        (nn.mine||[]).forEach(f=>{if(f&&f[0]&&!S.nu.mine.some(y=>y[0]===f[0]))S.nu.mine.push(f);});
+        if(nn.goal){if(!S.nu.goal.k&&nn.goal.k)S.nu.goal.k=nn.goal.k;if(!S.nu.goal.p&&nn.goal.p)S.nu.goal.p=nn.goal.p;}}
       (j.hiddenLib||[]).forEach(n=>{if(S.hiddenLib.indexOf(n)<0)S.hiddenLib.push(n);});
       (j.routines||[]).forEach(r=>{if(r&&r.id&&!S.routines.some(y=>y.id===r.id))S.routines.push(r);});
       pickActive();saveLocal();toast(n+' séance(s) importée(s).');render();
@@ -920,6 +933,185 @@ function dataCard(){
     h('button',{class:'btn wide',type:'button',onclick:exportJson},'Sauvegarder (fichier .json)'),
     h('button',{class:'btn wide',type:'button',onclick:()=>inp.click()},'Restaurer une sauvegarde'),
     h('button',{class:'btn wide ghost',type:'button',onclick:exportCsv},'Exporter les séries (tableur .csv)'),inp);
+}
+
+
+/* ---------- Nutrition ---------- */
+const MEALS=['Petit-déjeuner','Déjeuner','Dîner','Collation'];
+const EXTRAS=[['Whey / protéine en poudre (valeurs moyennes, vérifie ton emballage)',390,78,7,6,0],['Skyr nature (valeurs moyennes, vérifie ton pot)',60,11,4,0.2,0]];
+const ALIAS={'blanc de poulet':'poulet filet','jambon blanc':'jambon cuit','pates':'pâtes','patates':'pomme de terre','yogourt':'yaourt','cacahuete':'cacahuète','flocons avoine':'flocons d\'avoine'};
+const PORTIONS=[
+  [/^Banane, chair sans peau, crue/,[['1 banane ≈',120]]],
+  [/^Oeuf (cru|dur)/i,[['1 œuf ≈',55]]],
+  [/^Pomme, chair et peau, crue/,[['1 pomme ≈',150]]],
+  [/^Kiwi/,[['1 kiwi ≈',75]]],
+  [/^Avocat, chair/,[['1/2 avocat ≈',75]]],
+  [/^Pain de mie blanc, préemballé/,[['1 tranche ≈',25]]],
+  [/^Pain (blanc|de tradition)/,[['1/4 baguette ≈',65]]],
+  [/^Yaourt|^Fromage blanc.*nature/i,[['1 pot ≈',125]]],
+  [/^Lait (demi|écrémé|entier)/i,[['1 verre ≈',200]]],
+  [/^Huile/,[['1 c. à soupe ≈',14],['1 c. à café ≈',4.5]]],
+  [/^Sucre blanc/,[['1 c. à café ≈',5]]],
+  [/^Miel$/,[['1 c. à soupe ≈',20]]],
+  [/^Beurre de cacahu/,[['1 c. à soupe ≈',16]]],
+  [/^Amande/,[['10 amandes ≈',12]]],
+  [/^Chocolat noir/,[['1 carré ≈',10]]],
+  [/^(Riz|Pâtes alimentaires|Semoule|Quinoa|Boulgour|Lentille).*(cuit|bouilli)/i,[['1 portion cuite ≈',200]]],
+  [/^Flocons d'avoine$/,[['1 bol ≈',40]]]
+];
+function portionsFor(n){for(const r of PORTIONS)if(r[0].test(n))return r[1];return[];}
+let nuIdx=null;
+function nuIndex(){
+  if(!nuIdx)nuIdx=(window.FOODS||[]).concat(EXTRAS).map(a=>({n:a[0],f:a.slice(1),k:norm(a[0])}));
+  return nuIdx;
+}
+function nuSearch(q){
+  let t=norm(q.trim());Object.keys(ALIAS).forEach(a=>{if(t.indexOf(norm(a))>-1)t=t.replace(norm(a),norm(ALIAS[a]));});
+  if(t==='oeuf'||t==='oeufs')t='oeuf cru';
+  const toks=t.split(/\s+/).filter(Boolean);if(!toks.length)return[];
+  const mine=S.nu.mine.map(a=>({n:a[0],f:a.slice(1),k:norm(a[0]),mine:true}));
+  const out=[];
+  for(const it of mine.concat(nuIndex())){
+    let sc=0,okk=true;
+    for(let i=0;i<toks.length;i++){const pos=it.k.indexOf(toks[i]);if(pos<0){okk=false;break;}
+      sc+=pos===0?0:(it.k[pos-1]===' '||it.k[pos-1]===','||it.k[pos-1]==="'")?1:2.5;}
+    if(!okk)continue;
+    if(it.k.indexOf(toks[0]+',')===0||it.k===toks[0])sc-=1.5;
+    if(it.k===t)sc-=3;
+    sc+=(it.n.split(',').length-1)*0.3+it.n.length*0.01+(/préemballé|bio|label|restauration|rayon/i.test(it.n)?1:0)-(it.mine?5:0);
+    out.push([sc,it]);
+  }
+  out.sort((a,b)=>a[0]-b[0]);return out.slice(0,50).map(x=>x[1]);
+}
+const nuKey=()=>S.nDay||(S.nDay=dayStr(Date.now()));
+const nuDayEntries=d=>S.nu.log[d]||[];
+function nuTot(list){const t={k:0,p:0,c:0,l:0,fi:0};list.forEach(e=>{const m=e.g/100;t.k+=e.f[0]*m;t.p+=e.f[1]*m;t.c+=e.f[2]*m;t.l+=e.f[3]*m;t.fi+=(e.f[4]||0)*m;});return t;}
+const nuDate=d=>{const p=d.split('-').map(Number);return new Date(p[0],p[1]-1,p[2]);};
+function nuShift(n){const d=nuDate(nuKey());d.setDate(d.getDate()+n);S.nDay=dayStr(d.getTime());renderNutri();}
+function nuAdd(item,g,meal,editId){
+  const d=nuKey(),list=S.nu.log[d]||(S.nu.log[d]=[]);
+  if(editId){const e=list.find(x=>x.id===editId);if(e){e.g=g;saveLocal();return;}}
+  list.push({id:'n-'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),n:item.n,g,f:item.f.slice(0,5),meal,q:item.q||undefined});saveLocal();
+}
+function renderNutri(){
+  const root=$('#view');root.replaceChildren();
+  const d=nuKey(),today=dayStr(Date.now()),list=nuDayEntries(d),tot=nuTot(list),goal=S.nu.goal;
+  const lbl=d===today?'Aujourd’hui':fmtD(nuDate(d).getTime(),{weekday:'long',day:'numeric',month:'long'});
+  const di=h('input',{type:'date',value:d,style:'position:absolute;opacity:0;pointer-events:none;width:1px;height:1px','aria-label':'Choisir le jour',onchange:e=>{if(e.target.value){S.nDay=e.target.value;renderNutri();}}});
+  root.append(h('div',{class:'nu-day'},
+    h('button',{class:'btn',type:'button','aria-label':'Jour précédent',onclick:()=>nuShift(-1)},'‹'),
+    h('button',{class:'lbl',type:'button',onclick:()=>{try{di.showPicker();}catch(e){di.click();}}},lbl),di,
+    h('button',{class:'btn',type:'button','aria-label':'Jour suivant',onclick:()=>nuShift(1)},'›')));
+  if(d!==today)root.append(h('button',{class:'btn wide ghost',type:'button',onclick:()=>{S.nDay=today;renderNutri();}},'Revenir à aujourd’hui'));
+  const k=Math.round(tot.k),pct=goal.k>0?Math.min(100,k/goal.k*100):0;
+  const mac=(lab,v,g)=>h('div',{class:'stat'},h('b',{text:fmtN(v)+' g'}),h('span',{text:lab+(g>0?' / '+g+' g':'')}));
+  root.append(h('div',{class:'card'},
+    h('div',{class:'row spread'},h('div',{class:'nu-big',text:String(k)+' kcal'}),goal.k>0&&h('div',{class:'small muted',text:k<=goal.k?'reste '+(goal.k-k):'+'+(k-goal.k)+' au-dessus'})),
+    goal.k>0&&h('div',{class:'nu-track',style:'margin:8px 0'},h('i',{style:'width:'+pct+'%'+(k>goal.k?';background:var(--muted)':'')})),
+    h('div',{class:'stats',style:'grid-template-columns:repeat(3,1fr);margin-top:8px'},mac('Protéines',tot.p,goal.p),mac('Glucides',tot.c),mac('Lipides',tot.l))));
+  MEALS.forEach(meal=>{
+    const es=list.filter(e=>(e.meal||MEALS[3])===meal),mt=nuTot(es);
+    const card=h('section',{class:'card'},h('div',{class:'row spread'},h('h3',{text:meal}),h('span',{class:'small muted',text:es.length?Math.round(mt.k)+' kcal':''})));
+    es.forEach(e=>{
+      const m=e.g/100,del=h('button',{class:'icon-btn','aria-label':'Retirer '+e.n,type:'button'});
+      twoStep(del,'✕','Retirer ?',()=>{S.nu.log[d]=S.nu.log[d].filter(x=>x.id!==e.id);saveLocal();renderNutri();});
+      card.append(h('div',{class:'nu-row'},
+        h('button',{class:'main',type:'button',onclick:()=>e.q?null:openFood(meal,{edit:e})},h('b',{text:e.n}),
+          h('span',{class:'small muted',text:(e.q?'':fmtN(e.g)+' g · ')+Math.round(e.f[0]*m)+' kcal · P '+fmtN(e.f[1]*m)+' · G '+fmtN(e.f[2]*m)+' · L '+fmtN(e.f[3]*m)})),del));
+    });
+    card.append(h('button',{class:'btn wide',type:'button',onclick:()=>openFood(meal)},'+ Ajouter'));
+    root.append(card);
+  });
+  if(!list.length){
+    const pd=nuDate(d);pd.setDate(pd.getDate()-1);const prev=nuDayEntries(dayStr(pd.getTime()));
+    if(prev.length)root.append(h('button',{class:'btn wide ghost',type:'button',onclick:()=>{prev.forEach(e=>{(S.nu.log[d]||(S.nu.log[d]=[])).push(Object.assign({},e,{id:'n-'+Date.now().toString(36)+Math.random().toString(36).slice(2,5)}));});saveLocal();renderNutri();}},'Reprendre la veille'));
+  }
+  // moyenne 7 jours
+  const vals=[];for(let i=0;i<7;i++){const x=nuDate(d);x.setDate(x.getDate()-i);const l=nuDayEntries(dayStr(x.getTime()));if(l.length)vals.push(nuTot(l).k);}
+  if(vals.length>1)root.append(h('p',{class:'small muted',text:'Moyenne sur les jours renseignés (7 derniers jours) : '+Math.round(vals.reduce((a,b)=>a+b,0)/vals.length)+' kcal'}));
+  // objectifs
+  const gk=h('input',{class:'field',type:'text',inputmode:'numeric',placeholder:'kcal / jour','aria-label':'Objectif calories',value:goal.k||'',oninput:e=>{const v=num(e.target.value);goal.k=v>0?Math.round(v):null;saveLocal();}});
+  const gp=h('input',{class:'field',type:'text',inputmode:'numeric',placeholder:'protéines g / jour','aria-label':'Objectif protéines',value:goal.p||'',oninput:e=>{const v=num(e.target.value);goal.p=v>0?Math.round(v):null;saveLocal();}});
+  root.append(h('div',{class:'card'},h('h3',{text:'Mes objectifs (facultatif)'}),h('div',{class:'row'},gk,gp),
+    h('button',{class:'btn wide ghost',type:'button',style:'margin-top:8px',onclick:renderNutri},'Appliquer')));
+  if(S.nu.mine.length){
+    const c=h('div',{class:'card'},h('h3',{text:'Mes aliments perso'}));
+    S.nu.mine.forEach((f,i)=>{const del=h('button',{class:'btn ghost',type:'button'});twoStep(del,'Supprimer','Supprimer ?',()=>{S.nu.mine.splice(i,1);saveLocal();renderNutri();});
+      c.append(h('div',{class:'nu-row'},h('div',{},h('b',{text:f[0]}),h('span',{class:'small muted',text:f[1]+' kcal / 100 g'})),del));});
+    root.append(c);
+  }
+  root.append(h('p',{class:'small muted',text:'Valeurs pour 100 g : table Ciqual 2025 de l’ANSES (aliments bruts, cuits ou préparés). Les poids « ≈ » sont des moyennes : pèse pour être précis.'}));
+}
+function closeFood(){S.fp=null;$('#sheet').hidden=true;render();}
+function openFood(meal,o){
+  o=o||{};
+  S.fp={meal,q:'',item:null,g:100,edit:null,form:false};
+  if(o.edit){S.fp.edit=o.edit.id;S.fp.item={n:o.edit.n,f:o.edit.f};S.fp.g=o.edit.g;S.fp.meal=o.edit.meal;}
+  const sh=$('#sheet');sh.hidden=false;sh.scrollTop=0;buildFood();
+}
+function recentFoods(){
+  const seen=new Map();const days=Object.keys(S.nu.log).sort().reverse();
+  for(const dk of days){for(const e of S.nu.log[dk].slice().reverse()){if(e.q)continue;if(!seen.has(e.n))seen.set(e.n,{n:e.n,f:e.f,g:e.g});if(seen.size>=15)return[...seen.values()];}}
+  return[...seen.values()];
+}
+function buildFood(){
+  const sh=$('#sheet'),F=S.fp;sh.replaceChildren();
+  const head=t=>h('div',{class:'row spread'},h('h2',{style:'font:700 24px var(--display);text-transform:uppercase',text:t}),h('button',{class:'btn',type:'button',onclick:closeFood},'Fermer'));
+  if(F.item){ // quantité
+    const it=F.item,gin=h('input',{class:'field',type:'text',inputmode:'decimal',autocomplete:'off','aria-label':'Quantité en grammes',value:String(F.g).replace('.',','),style:'font:700 28px var(--display);text-align:center'});
+    const prev=h('div',{class:'card'});
+    const upd=()=>{const g=num(gin.value)||0,m=g/100;prev.replaceChildren(
+      h('div',{class:'nu-big',text:Math.round(it.f[0]*m)+' kcal'}),
+      h('p',{class:'small muted',text:'Protéines '+fmtN(it.f[1]*m)+' g · Glucides '+fmtN(it.f[2]*m)+' g · Lipides '+fmtN(it.f[3]*m)+' g'+(it.f[4]?' · Fibres '+fmtN(it.f[4]*m)+' g':'')}));F.g=g;};
+    gin.addEventListener('input',upd);
+    const chips=h('div',{class:'chips'});
+    portionsFor(it.n).concat([['50 g',50],['100 g',100],['150 g',150],['200 g',200]]).forEach(pt=>chips.append(h('button',{type:'button',class:'chip',onclick:()=>{gin.value=String(pt[1]).replace('.',',');upd();}},pt[0].replace(' ≈','')+(pt[0].indexOf('g')>-1&&/^\d+ g$/.test(pt[0])?'':' ('+String(pt[1]).replace('.',',')+' g)'))));
+    sh.append(h('div',{class:'sheet-in'},head(F.edit?'Modifier':'Quantité'),
+      h('div',{class:'card'},h('h3',{text:it.n}),h('p',{class:'small muted',text:'Pour 100 g : '+Math.round(it.f[0])+' kcal · P '+fmtN(it.f[1])+' · G '+fmtN(it.f[2])+' · L '+fmtN(it.f[3])})),
+      h('label',{class:'small muted',text:'Quantité (g, ou ml pour un liquide)'}),gin,chips,prev,
+      h('button',{class:'btn primary wide',type:'button',onclick:()=>{const g=num(gin.value);if(!(g>0)){toast('Entre une quantité.');return;}nuAdd(it,g,F.meal,F.edit);closeFood();}},F.edit?'Enregistrer':'Ajouter à '+F.meal.toLowerCase()),
+      !F.edit&&h('button',{class:'btn wide ghost',type:'button',onclick:()=>{F.item=null;buildFood();}},'Choisir un autre aliment')));
+    upd();return;
+  }
+  if(F.form){ // créer un aliment / ajout rapide
+    const nm=h('input',{class:'field',type:'text',placeholder:'Nom (ex. Barre protéinée Basic-Fit)',value:F.q,maxlength:'80','aria-label':'Nom'});
+    const mk=(ph)=>h('input',{class:'field',type:'text',inputmode:'decimal',placeholder:ph,'aria-label':ph});
+    const fk=mk('kcal pour 100 g'),fp=mk('protéines (g) pour 100 g'),fc=mk('glucides (g) pour 100 g'),fl=mk('lipides (g) pour 100 g');
+    sh.append(h('div',{class:'sheet-in'},head('Nouvel aliment'),
+      h('p',{class:'hint',text:'Recopie les valeurs « pour 100 g » de l’emballage.'}),nm,fk,fp,fc,fl,
+      h('button',{class:'btn primary wide',type:'button',onclick:()=>{
+        const n=nm.value.trim(),k=num(fk.value);if(!n||k==null||k<0){toast('Nom et calories requis.');return;}
+        const f=[Math.round(k),num(fp.value)||0,num(fc.value)||0,num(fl.value)||0,0];
+        S.nu.mine=S.nu.mine.filter(x=>x[0]!==n);S.nu.mine.push([n].concat(f));saveLocal();
+        F.item={n,f};F.g=100;F.form=false;buildFood();}},'Créer et choisir la quantité'),
+      h('button',{class:'btn wide ghost',type:'button',onclick:()=>{F.form=false;buildFood();}},'Retour')));
+    return;
+  }
+  const list=h('div',{style:'display:flex;flex-direction:column;gap:8px'});
+  const search=h('input',{class:'field',type:'search',placeholder:'Rechercher : banane, riz, poulet…','aria-label':'Rechercher un aliment',autocomplete:'off',value:F.q});
+  function fill(){
+    list.replaceChildren();const q=F.q.trim();
+    const pick=x=>h('button',{class:'pick',type:'button',onclick:()=>{F.item={n:x.n,f:x.f};F.g=x.g||(portionsFor(x.n)[0]?portionsFor(x.n)[0][1]:100);buildFood();}},
+      h('div',{style:'min-width:0'},h('b',{text:x.n,style:'display:block;font-weight:600'}),h('small',{text:Math.round(x.f[0])+' kcal / 100 g'+(x.mine?' · perso':'')+(x.g?' · dernière fois '+fmtN(x.g)+' g':'')})));
+    if(!q){
+      const rc=recentFoods();
+      if(rc.length){list.append(h('p',{class:'hint',text:'Récents'}));rc.forEach(x=>list.append(pick(x)));}
+      else list.append(h('p',{class:'muted',text:'Tape le nom d’un aliment (3 400 aliments dans la base).'}));
+    }else{
+      const res=nuSearch(q);res.forEach(x=>list.append(pick(x)));
+      if(!res.length)list.append(h('p',{class:'muted',text:'Aucun résultat. Essaie un mot plus simple (ex. « poulet » au lieu de « blanc de poulet grillé »).'}));
+    }
+  }
+  search.addEventListener('input',()=>{F.q=search.value;fill();});
+  sh.append(h('div',{class:'sheet-in'},head('Ajouter · '+F.meal),search,
+    h('div',{class:'row'},
+      h('button',{class:'btn',type:'button',style:'flex:1',onclick:()=>{F.form=true;buildFood();}},'+ Créer un aliment'),
+      h('button',{class:'btn',type:'button',style:'flex:1',onclick:()=>{
+        const k=num(prompt('Calories à ajouter (kcal) :')||'');if(!(k>0))return;
+        const n=(prompt('Nom (ex. Restaurant) :','Ajout rapide')||'Ajout rapide').trim()||'Ajout rapide';
+        nuAdd({n,f:[k,0,0,0,0],q:true},100,F.meal);closeFood();}},'Ajout rapide kcal')),
+    list));
+  fill();
 }
 
 /* ---------- Démarrage ---------- */
@@ -945,7 +1137,7 @@ document.addEventListener('focusin',e=>{
 });
 function render(){
   document.querySelectorAll('.nav button').forEach(b=>{const on=b.dataset.tab===S.tab;b.classList.toggle('on',on);b.setAttribute('aria-current',on?'page':'false');});
-  ({train:renderTrain,routines:renderRoutines,history:renderHistory,progress:renderProgress})[S.tab]();
+  ({train:renderTrain,routines:renderRoutines,history:renderHistory,progress:renderProgress,nutrition:renderNutri})[S.tab]();
   syncWake();
 }
 function boot(d){

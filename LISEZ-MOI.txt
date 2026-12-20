@@ -39,3 +39,5 @@ MISE À JOUR DE L'APP (simple)
 - Rappel de sauvegarde sur la page Séance (bouton "Plus tard" = 3 jours de pause).
 - Saisie : la touche Entrée/Suivant passe au champ suivant ; l'écran reste allumé pendant une séance.
 - Routines > "Gérer mes exercices" : renommer, changer le muscle, fusionner les doublons, supprimer.
+- Onglet Nutrition : journal des calories par jour (base Ciqual 2025 de l'ANSES, ~3 400 aliments, hors ligne).
+  IMPORTANT pour la mise à jour : envoie AUSSI le nouveau fichier foods.js sur GitHub (avec index.html et sw.js).
